@@ -10,6 +10,10 @@ import { initUserStore } from './src/store/userStore';
 import { useTheme } from './src/hooks/useTheme';
 import { View, Text, StyleSheet, ScrollView, LogBox } from 'react-native';
 import { IntroSplash, INTRO_BG_BOTTOM } from './src/components/intro/IntroSplash';
+import {
+  OnboardingTutorial,
+  checkOnboardingCompleted,
+} from './src/components/intro/OnboardingTutorial';
 
 LogBox.ignoreLogs([
   '`new NativeEventEmitter()` was called with a non-null argument',
@@ -47,11 +51,14 @@ export default function App() {
   const [dbReady, setDbReady] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     const setup = async () => {
       try {
         await Promise.all([initDb(), initUserStore()]);
+        const alreadyDone = await checkOnboardingCompleted();
+        setShowOnboarding(!alreadyDone);
         setDbReady(true);
       } catch (err) {
         console.error('DB init failed:', err);
@@ -76,9 +83,12 @@ export default function App() {
         <SafeAreaProvider>
           {dbReady && (
             <NavigationContainer>
-              <StatusBar style={showIntro ? 'light' : theme === 'dark' ? 'light' : 'dark'} />
+              <StatusBar style={showIntro || showOnboarding ? 'light' : theme === 'dark' ? 'light' : 'dark'} />
               <AppNavigator />
             </NavigationContainer>
+          )}
+          {dbReady && !showIntro && showOnboarding && (
+            <OnboardingTutorial onFinish={() => setShowOnboarding(false)} />
           )}
           {showIntro && <IntroSplash ready={dbReady} onFinish={() => setShowIntro(false)} />}
         </SafeAreaProvider>

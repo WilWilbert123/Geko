@@ -1383,11 +1383,12 @@ export const generateStream = async (
       : `You currently have **${symbol}${totalLiquid.toLocaleString('en-US', { minimumFractionDigits: 2 })}** in available funds across your registered accounts. Here are some things you can ask me:\n\n• *"Spent 150 on food on GCash"*\n• *"Can I afford dinner tonight?"*\n• *"Show all my card balances"*\n• *"When is my salary cutoff?"*`;
   }
 
-  // Stream output token by token
+  // Stream output token by token (fast & smooth typing speed)
   const tokens = fullResponse.split(/(?<=\s)/);
-  for (const token of tokens) {
-    await new Promise(resolve => setTimeout(resolve, 15 + Math.random() * 25));
-    onToken(token);
+  const step = tokens.length > 30 ? 3 : 2;
+  for (let i = 0; i < tokens.length; i += step) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    onToken(tokens.slice(i, i + step).join(''));
   }
 
   useAIStore.getState().updateMetrics(0, 1000 / 55);

@@ -15,6 +15,7 @@ import {
   FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
 import { useCards, Card } from '../hooks/useCards';
 import { formatCurrency } from '../utils/formatters';
@@ -46,7 +47,7 @@ import {
 } from 'lucide-react-native';
 import { GekoCard3D } from '../components/wallet/GekoCard3D';
 import { MiniRealCard } from '../components/wallet/MiniRealCard';
-import { SkeletonCardListItem, SkeletonCard3D, SkeletonPresetCard } from '../components/common/Skeleton';
+import { Skeleton, SkeletonCardListItem, SkeletonCard3D, SkeletonPresetCard } from '../components/common/Skeleton';
 import * as Haptics from 'expo-haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -112,20 +113,44 @@ export const WalletScreen = () => {
 
   const [refreshing, setRefreshing] = useState(false);
   const [filterCategory, setFilterCategory] = useState<'ALL' | 'CREDIT' | 'DIGITAL' | 'EWALLET' | 'PREPAID' | 'MEMBERSHIP' | 'BANK' | 'VISA'>('ALL');
-  const [viewMode, setViewMode] = useState<'card' | 'grid' | 'list' | 'stack'>('card');
+  const [viewMode, setViewMode] = useState<'card' | 'grid' | 'list' | 'stack'>('grid');
+  const [isSwitchingView, setIsSwitchingView] = useState(false);
 
   // Animation for view mode transitions
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const translateYAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    setIsSwitchingView(true);
     fadeAnim.setValue(0.92);
     Animated.timing(fadeAnim, {
       toValue: 1,
       duration: 180,
       useNativeDriver: true,
     }).start();
+    const timer = setTimeout(() => setIsSwitchingView(false), 260);
+    return () => clearTimeout(timer);
   }, [viewMode, filterCategory]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsSwitchingView(true);
+      const timer = setTimeout(() => setIsSwitchingView(false), 280);
+      return () => clearTimeout(timer);
+    }, [])
+  );
+
+  useEffect(() => {
+    const sub = require('react-native').DeviceEventEmitter.addListener('open_add_card_modal', () => {
+      setSelectedPreset(null);
+      setNewBankName('');
+      setNewBalance('');
+      setPresetCategory('ALL');
+      setShowCustomizer(false);
+      setAddModalVisible(true);
+    });
+    return () => sub.remove();
+  }, []);
 
   // ── Add Account Modal State ──
   const [addModalVisible, setAddModalVisible] = useState(false);
@@ -218,8 +243,8 @@ export const WalletScreen = () => {
     });
   }, [cards, filterCategory]);
 
-  // Load top 5 cards first for buttery smooth performance, with quick load-more
-  const [cardLimit, setCardLimit] = useState(5);
+  // Load minimum 10 cards first so the 2-column grid fills the screen cleanly
+  const [cardLimit, setCardLimit] = useState(10);
   const displayedCards = useMemo(() => {
     return filteredCards.slice(0, cardLimit);
   }, [filteredCards, cardLimit]);
@@ -603,7 +628,7 @@ export const WalletScreen = () => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
           {/* ── Skeleton Loading State ── */}
-          {isLoading && (
+          {(isLoading || isSwitchingView) && (
             <View style={{ gap: 12 }}>
               {viewMode === 'list' ? (
                 <>
@@ -611,7 +636,41 @@ export const WalletScreen = () => {
                   <SkeletonCardListItem />
                   <SkeletonCardListItem />
                   <SkeletonCardListItem />
+                  <SkeletonCardListItem />
+                  <SkeletonCardListItem />
                 </>
+              ) : viewMode === 'grid' ? (
+                <View style={styles.cardsGrid}>
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <View
+                      key={`grid-skel-${i}`}
+                      style={[
+                        styles.cardItem3D,
+                        {
+                          backgroundColor: colors.surfaceHighlight || 'rgba(255,255,255,0.05)',
+                          borderColor: colors.border,
+                          borderWidth: 1,
+                          borderRadius: 16,
+                          padding: 12,
+                          justifyContent: 'space-between',
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Skeleton width={68} height={10} borderRadius={4} />
+                        <Skeleton width={24} height={9} borderRadius={3} />
+                      </View>
+                      <Skeleton width={26} height={18} borderRadius={4} />
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                        <View style={{ gap: 4 }}>
+                          <Skeleton width={38} height={8} borderRadius={3} />
+                          <Skeleton width={76} height={14} borderRadius={4} />
+                        </View>
+                        <Skeleton width={28} height={10} borderRadius={3} />
+                      </View>
+                    </View>
+                  ))}
+                </View>
               ) : (
                 <>
                   <SkeletonCard3D />
@@ -622,7 +681,7 @@ export const WalletScreen = () => {
           )}
 
           {/* ── Blank Slate Empty State (When no cards connected) ── */}
-          {!isLoading && cards.length === 0 && (
+          {!isLoading && !isSwitchingView && cards.length === 0 && (
             <View style={styles.blankSlateContainer}>
               {/* Sleek card silhouette preview */}
               <View style={[styles.blankCardFrame, { borderColor: `${colors.primary}44`, backgroundColor: colors.surfaceHighlight || '#111827' }]}>
@@ -682,8 +741,8 @@ export const WalletScreen = () => {
             </View>
           )}
 
-          {/* 0. Full Card Mode View (Default - Full Width 3D Card) */}
-          {cards.length > 0 && viewMode === 'card' && (
+          {/* 0. Full Card Mode View (Full Width 3D Card) */}
+          {!isLoading && !isSwitchingView && cards.length > 0 && viewMode === 'card' && (
             <View style={styles.fullCardsContainer}>
               {displayedCards.map((card, idx) => {
                 const theme = getBankTheme(card.bankName, card.color1, card.color2);
@@ -720,34 +779,34 @@ export const WalletScreen = () => {
                   style={[styles.loadMorePill, { backgroundColor: colors.surfaceHighlight || '#1E293B', borderColor: colors.border }]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setCardLimit((prev) => prev + 5);
+                    setCardLimit((prev) => prev + 10);
                   }}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.loadMoreText, { color: colors.primary }]}>
-                    Showing {displayedCards.length} of {filteredCards.length} accounts • Tap to load more (+5)
+                    Showing {displayedCards.length} of {filteredCards.length} accounts • load more (+10)
                   </Text>
                 </TouchableOpacity>
               )}
-              {filteredCards.length > 5 && cardLimit >= filteredCards.length && (
+              {filteredCards.length > 10 && cardLimit >= filteredCards.length && (
                 <TouchableOpacity
                   style={[styles.loadMorePill, { backgroundColor: colors.surfaceHighlight || '#1E293B', borderColor: colors.border }]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setCardLimit(5);
+                    setCardLimit(10);
                   }}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.loadMoreText, { color: colors.textMuted }]}>
-                    Showing all {filteredCards.length} accounts • Show top 5
+                    Showing all {filteredCards.length} accounts • Show top 10
                   </Text>
                 </TouchableOpacity>
               )}
             </View>
           )}
 
-          {/* 1. Grid Mode View */}
-          {cards.length > 0 && viewMode === 'grid' && (
+          {/* 1. Grid Mode View (Default) */}
+          {!isLoading && !isSwitchingView && cards.length > 0 && viewMode === 'grid' && (
             <View>
               <View style={styles.cardsGrid}>
                 {displayedCards.map((card, idx) => {
@@ -785,26 +844,26 @@ export const WalletScreen = () => {
                   style={[styles.loadMorePill, { backgroundColor: colors.surfaceHighlight || '#1E293B', borderColor: colors.border, marginTop: 14 }]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setCardLimit((prev) => prev + 6);
+                    setCardLimit((prev) => prev + 10);
                   }}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.loadMoreText, { color: colors.primary }]}>
-                    Showing {displayedCards.length} of {filteredCards.length} accounts • Tap to load more (+6)
+                    Showing {displayedCards.length} of {filteredCards.length} accounts • Tap to load more (+10)
                   </Text>
                 </TouchableOpacity>
               )}
-              {filteredCards.length > 5 && cardLimit >= filteredCards.length && (
+              {filteredCards.length > 10 && cardLimit >= filteredCards.length && (
                 <TouchableOpacity
                   style={[styles.loadMorePill, { backgroundColor: colors.surfaceHighlight || '#1E293B', borderColor: colors.border, marginTop: 14 }]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setCardLimit(6);
+                    setCardLimit(10);
                   }}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.loadMoreText, { color: colors.textMuted }]}>
-                    Showing all {filteredCards.length} accounts • Show top 6
+                    Showing all {filteredCards.length} accounts • Show top 10
                   </Text>
                 </TouchableOpacity>
               )}
@@ -812,7 +871,7 @@ export const WalletScreen = () => {
           )}
 
           {/* 2. Stacked / Grouped Mode View */}
-          {cards.length > 0 && viewMode === 'stack' && (
+          {!isLoading && !isSwitchingView && cards.length > 0 && viewMode === 'stack' && (
             <View style={styles.stackedContainer}>
               {groupedSections.map((section) => {
                 if (section.cards.length === 0) return null;
@@ -872,7 +931,7 @@ export const WalletScreen = () => {
           )}
 
           {/* 3. List Mode View */}
-          {cards.length > 0 && viewMode === 'list' && (
+          {!isLoading && !isSwitchingView && cards.length > 0 && viewMode === 'list' && (
             <View style={styles.listViewContainer}>
               {/* Summary Stats Strip for List View */}
               {filteredCards.length > 0 && (

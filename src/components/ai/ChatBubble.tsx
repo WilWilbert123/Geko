@@ -19,6 +19,25 @@ interface ChatBubbleProps {
   userCards?: Card[];
 }
 
+export const renderFormattedChatText = (raw: string) => {
+  if (!raw) return null;
+  // Clean single italic asterisks around parentheses like *(...)* -> (...)
+  const cleaned = raw.replace(/\*(\([^*\n]+\))\*/g, '$1');
+  // Split by **bold** segments
+  const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const inner = part.slice(2, -2).replace(/\*/g, '');
+      return (
+        <Text key={idx} style={{ fontWeight: '800' }}>
+          {inner}
+        </Text>
+      );
+    }
+    return <Text key={idx}>{part.replace(/\*\*/g, '')}</Text>;
+  });
+};
+
 export const ChatBubble: React.FC<ChatBubbleProps> = ({ message, onDelete, userCards: propCards }) => {
   const { colors } = useTheme();
   const { cards: hookCards } = useCards();
@@ -69,7 +88,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({ message, onDelete, userC
         isUser ? { backgroundColor: colors.primary } : { backgroundColor: colors.surfaceHighlight }
       ]}>
         <Text style={[styles.text, { color: isUser ? '#000' : colors.text }]}>
-          {message.content}
+          {isUser ? message.content : renderFormattedChatText(message.content)}
         </Text>
 
         {!isUser && extractedCards.length > 0 && (

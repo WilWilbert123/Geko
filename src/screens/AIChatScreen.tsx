@@ -338,7 +338,7 @@ export const AIChatScreen = () => {
           ]}
           multiline={true}
           maxLength={500}
-          placeholder={isListening ? "Listening... Speak now" : "Ask Geko about your budget..."}
+          placeholder={isListening ? "Listening... Speak now" : "Ask Geko"}
           placeholderTextColor={colors.textMuted}
           value={input}
           onChangeText={(val) => {
