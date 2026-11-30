@@ -15,6 +15,8 @@ import { RotateCw, Eye, EyeOff } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/formatters';
 import { useCurrency } from '../../hooks/useCurrency';
 import { getBankTheme } from '../../utils/bankThemes';
+import { Skeleton } from '../common/Skeleton';
+import { useTheme } from '../../hooks/useTheme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -192,6 +194,7 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
   paymentNetwork,
 }) => {
   const { currency } = useCurrency();
+  const { colors, isDark } = useTheme();
   const [isFlipped, setIsFlipped] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const [isGlReady, setIsGlReady] = useState(false);
@@ -2372,8 +2375,9 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
   }, [height, color1, color2, accountType, bankName, paymentNetwork, updateCardText, cornerRadius]);
 
   const isSmallCard = height < 200;
-  const wrapperBg = 'transparent';
-  const glOpacity = isSmallCard ? (isGlReady ? 1 : 0) : 1;
+  const glOpacity = isGlReady ? 1 : 0;
+  const skelBg = isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9';
+  const skelBorder = isDark ? 'rgba(255, 255, 255, 0.09)' : '#E2E8F0';
 
   return (
     <View style={styles.outerContainer}>
@@ -2390,6 +2394,50 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
         ]}
         {...(interactive ? panResponder.panHandlers : {})}
       >
+        {!isGlReady && (
+          <View
+            pointerEvents="none"
+            style={[
+              isSmallCard ? styles.miniSkeletonOverlay : styles.fullSkeletonOverlay,
+              {
+                backgroundColor: skelBg,
+                borderColor: skelBorder,
+              },
+            ]}
+          >
+            {isSmallCard ? (
+              <View style={styles.miniSkeletonInner}>
+                <View style={styles.skeletonRowBetween}>
+                  <Skeleton width={46} height={8} borderRadius={3} />
+                  <Skeleton width={20} height={8} borderRadius={3} />
+                </View>
+                <Skeleton width={20} height={14} borderRadius={3} />
+                <View style={styles.skeletonRowBetween}>
+                  <Skeleton width={58} height={11} borderRadius={4} />
+                  <Skeleton width={22} height={8} borderRadius={3} />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.fullSkeletonInner}>
+                <View style={styles.skeletonRowBetween}>
+                  <Skeleton width={110} height={16} borderRadius={5} />
+                  <Skeleton width={48} height={14} borderRadius={4} />
+                </View>
+                <View style={{ marginVertical: 8 }}>
+                  <Skeleton width={46} height={34} borderRadius={6} />
+                </View>
+                <View style={styles.skeletonRowBetween}>
+                  <View style={{ gap: 6 }}>
+                    <Skeleton width={68} height={11} borderRadius={4} />
+                    <Skeleton width={150} height={28} borderRadius={7} />
+                  </View>
+                  <Skeleton width={62} height={20} borderRadius={5} />
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+
         <GLView
           style={{
             width: '100%',
@@ -2422,5 +2470,38 @@ const styles = StyleSheet.create({
     overflow: 'visible',
     position: 'relative',
     backgroundColor: 'transparent',
+  },
+  miniSkeletonOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 8,
+    justifyContent: 'space-between',
+    zIndex: 2,
+  },
+  miniSkeletonInner: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  fullSkeletonOverlay: {
+    position: 'absolute',
+    top: 12,
+    bottom: 12,
+    left: 20,
+    right: 20,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 22,
+    justifyContent: 'space-between',
+    zIndex: 2,
+  },
+  fullSkeletonInner: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  skeletonRowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 });

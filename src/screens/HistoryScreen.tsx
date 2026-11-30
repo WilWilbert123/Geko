@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import { useTheme } from '../hooks/useTheme';
 import { useTransactions } from '../hooks/useTransactions';
@@ -23,6 +24,21 @@ export const HistoryScreen = () => {
   const [segment, setSegment] = useState('All');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isFilterSkeleton, setIsFilterSkeleton] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFilterSkeleton(true);
+      const timer = setTimeout(() => setIsFilterSkeleton(false), 260);
+      return () => clearTimeout(timer);
+    }, [])
+  );
+
+  useEffect(() => {
+    setIsFilterSkeleton(true);
+    const timer = setTimeout(() => setIsFilterSkeleton(false), 220);
+    return () => clearTimeout(timer);
+  }, [segment, typeFilter]);
 
   const filteredTransactions = useMemo(() => {
     let list = [...transactions].sort((a, b) => Number(b.date) - Number(a.date));
@@ -161,7 +177,7 @@ export const HistoryScreen = () => {
         </View>
       </View>
 
-      {isLoading ? (
+      {(isLoading || isFilterSkeleton) ? (
         <View style={{ paddingHorizontal: 20, paddingTop: 10 }}>
           <SkeletonTransactionItem />
           <SkeletonTransactionItem />

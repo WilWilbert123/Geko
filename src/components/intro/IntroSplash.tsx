@@ -21,7 +21,7 @@ const MASCOT_SIZE = Math.min(SCREEN_W * 0.64, 264);
 const MIN_DURATION = 3000;
 
 export const INTRO_BG_TOP = '#16A06B';
-export const INTRO_BG_BOTTOM = '#0E7A50';
+export const INTRO_BG_BOTTOM = '#16A06B';
 
 const LETTERS = ['G', 'E', 'K', 'O'] as const;
 
@@ -306,22 +306,6 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ ready, onFinish }) => 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, containerStyle]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => ready && finish()}>
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={INTRO_BG_TOP} />
-              <Stop offset="0.65" stopColor="#149664" />
-              <Stop offset="1" stopColor={INTRO_BG_BOTTOM} />
-            </LinearGradient>
-            <RadialGradient id="ambient" cx="50%" cy="44%" r="50%">
-              <Stop offset="0" stopColor="#4DDF94" stopOpacity="0.22" />
-              <Stop offset="1" stopColor="#16A06B" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#bg)" />
-          <Rect width="100%" height="100%" fill="url(#ambient)" />
-        </Svg>
-
         <View style={styles.center}>
           {/* Clean squircle viewport from which Geko peeks up bottom-to-top */}
           <Animated.View style={[styles.mascotViewport, stageStyle]}>
@@ -344,15 +328,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ ready, onFinish }) => 
               {LETTERS.map((ch, idx) => (
                 <AnimatedLetter key={ch} char={ch} progress={letterProgressValues[idx]} />
               ))}
-
             </View>
-
-          </View>
-        </View>
-
-        <View style={styles.footer}>
-          <View style={styles.progressTrack}>
-            <Animated.View style={[styles.progressBar, progressStyle]} />
           </View>
         </View>
       </Pressable>

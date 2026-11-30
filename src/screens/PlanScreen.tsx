@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { NativeModules } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../hooks/useTheme';
 
 // Safe lazy initialization to prevent Hermes startup crash when native module isn't compiled into dev APK
@@ -136,6 +137,7 @@ export const PlanScreen = () => {
 
   // Tab State
   const [activeTab, setActiveTab] = useState<DashboardTab>('calendar');
+  const [isFocusSkeleton, setIsFocusSkeleton] = useState(false);
 
   // Transactions & Cards State
   const { transactions, isLoading: isTransactionsLoading } = useTransactions();
@@ -148,6 +150,20 @@ export const PlanScreen = () => {
   // Calendar State
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocusSkeleton(true);
+      const timer = setTimeout(() => setIsFocusSkeleton(false), 280);
+      return () => clearTimeout(timer);
+    }, [])
+  );
+
+  useEffect(() => {
+    setIsFocusSkeleton(true);
+    const timer = setTimeout(() => setIsFocusSkeleton(false), 240);
+    return () => clearTimeout(timer);
+  }, [activeTab, currentMonth]);
 
   // Salary Cutoff Income Modal State
   const [isCutoffModalOpen, setIsCutoffModalOpen] = useState(false);
@@ -637,7 +653,7 @@ export const PlanScreen = () => {
         {/* TAB 1: EXPENSE & CASHFLOW CALENDAR                        */}
         {/* ========================================================= */}
         {activeTab === 'calendar' && (
-          isTransactionsLoading ? (
+          (isTransactionsLoading || isFocusSkeleton) ? (
             <SkeletonCalendar />
           ) : (
             <View style={{ gap: 16 }}>
@@ -827,20 +843,24 @@ export const PlanScreen = () => {
               {/* Selected Date Inspector Breakdown */}
               <View style={[styles.inspectorCard, { backgroundColor: colors.surfaceHighlight, borderColor: colors.border }]}>
                 <View style={styles.inspectorHeaderRow}>
-                  <View>
-                    <Text style={[styles.inspectorDateTitle, { color: colors.text }]}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+                    <Text
+                      style={[styles.inspectorDateTitle, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
                       {format(selectedDate, 'EEEE, MMMM d, yyyy')}
                     </Text>
                     <Text style={[styles.inspectorDateSub, { color: colors.textMuted }]}>
                       {calendarData.selectedDayData.items.length === 0
                         ? 'No transactions on this date'
-                        : `${calendarData.selectedDayData.items.length} transaction${calendarData.selectedDayData.items.length > 1 ? 's' : ''
-                        }`}
+                        : `${calendarData.selectedDayData.items.length} transaction${
+                            calendarData.selectedDayData.items.length > 1 ? 's' : ''
+                          }`}
                     </Text>
                   </View>
 
                   {calendarData.selectedDayData.items.length > 0 && (
-                    <View style={styles.inspectorDailyTotals}>
+                    <View style={[styles.inspectorDailyTotals, { flexShrink: 0 }]}>
                       {calendarData.selectedDayData.expenses > 0 && (
                         <Text style={[styles.inspectorExpenseTotal, { color: '#F43F5E' }]}>
                           -{formatCurrency(calendarData.selectedDayData.expenses)}
@@ -866,12 +886,18 @@ export const PlanScreen = () => {
                 ) : (
                   <View style={styles.dayTransactionsList}>
                     {calendarData.selectedDayData.items.map((t, idx) => {
-                      const catConfig = getCategoryConfig(t.categoryId);
                       const isExpense = t.type === 'expense';
+                      const isLent =
+                        t.categoryId?.toLowerCase() === 'lent' ||
+                        t.categoryId?.toLowerCase() === 'pautang' ||
+                        t.note?.toLowerCase().includes('owes me') ||
+                        t.note?.toLowerCase().includes('pautang');
                       const isDebt =
-                        t.categoryId?.toLowerCase().includes('debt') ||
-                        t.categoryId?.toLowerCase().includes('utang') ||
-                        t.note?.toLowerCase().includes('utang');
+                        !isLent &&
+                        (t.categoryId?.toLowerCase().includes('debt') ||
+                          t.categoryId?.toLowerCase().includes('utang') ||
+                          t.note?.toLowerCase().includes('utang') ||
+                          t.note?.toLowerCase().includes('debt to'));
 
                       const timeStr = format(new Date(Number(t.date)), 'h:mm a');
                       const targetBankName = t.bankName || 'GCash';
@@ -892,7 +918,7 @@ export const PlanScreen = () => {
                           ]}
                         >
                           {/* Real Miniature Bank / E-Wallet Card */}
-                          <View style={styles.miniCardWrapper}>
+                          <View style={[styles.miniCardWrapper, { flexShrink: 0 }]}>
                             <MiniRealCard
                               bankName={targetBankName}
                               color1={matchingCard?.color1 || cardTheme.bg1}
@@ -901,44 +927,63 @@ export const PlanScreen = () => {
                               paymentNetwork={matchingCard?.paymentNetwork || cardTheme.network}
                               cardNumber={matchingCard?.cardNumber}
                               balance={matchingCard?.balance}
-                              width={58}
-                              height={36}
+                              width={54}
+                              height={34}
                             />
                           </View>
 
-                          <View style={{ flex: 1, gap: 2 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={[styles.dayTransTitle, { color: colors.text }]}>
-                                {isDebt ? 'Utang Payment' : t.categoryId || 'Expense'}
+                          <View style={{ flex: 1, minWidth: 0, marginRight: 6, gap: 3 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                              <Text
+                                style={[styles.dayTransTitle, { color: colors.text, flexShrink: 1 }]}
+                                numberOfLines={1}
+                              >
+                                {isDebt ? 'Utang' : isLent ? 'Pautang' : t.categoryId || 'Expense'}
                               </Text>
                               {isDebt && (
-                                <View style={[styles.utangBadge, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+                                <View style={[styles.utangBadge, { backgroundColor: 'rgba(239, 68, 68, 0.14)', flexShrink: 0 }]}>
                                   <Text style={styles.utangBadgeText}>UTANG</Text>
+                                </View>
+                              )}
+                              {isLent && (
+                                <View style={[styles.utangBadge, { backgroundColor: 'rgba(16, 185, 129, 0.14)', flexShrink: 0 }]}>
+                                  <Text style={[styles.utangBadgeText, { color: '#10B981' }]}>PAUTANG</Text>
                                 </View>
                               )}
                             </View>
 
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={[styles.dayTransNote, { color: colors.textMuted }]} numberOfLines={1}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+                              <Text
+                                style={[styles.dayTransNote, { color: colors.textMuted, flexShrink: 1 }]}
+                                numberOfLines={1}
+                              >
                                 {t.note || 'No note'}
                               </Text>
-                              <Text style={[styles.dayTransDot, { color: colors.textMuted }]}>•</Text>
-                              <Text style={[styles.dayTransTime, { color: colors.textMuted }]}>{timeStr}</Text>
+                              <Text
+                                style={[styles.dayTransTime, { color: colors.textMuted, flexShrink: 0 }]}
+                                numberOfLines={1}
+                              >
+                                {` • ${timeStr}`}
+                              </Text>
                             </View>
                           </View>
 
-                          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                          <View style={{ alignItems: 'flex-end', justifyContent: 'center', gap: 3, flexShrink: 0 }}>
                             <Text
                               style={[
                                 styles.dayTransAmount,
                                 { color: isExpense ? '#F43F5E' : '#10B981' },
                               ]}
+                              numberOfLines={1}
                             >
                               {isExpense ? '-' : '+'}
                               {formatCurrency(t.amount)}
                             </Text>
-                            <View style={[styles.dayBankBadge, { backgroundColor: colors.surfaceHighlight }]}>
-                              <Text style={[styles.dayBankBadgeText, { color: colors.textMuted }]}>
+                            <View style={[styles.dayBankBadge, { backgroundColor: colors.surfaceHighlight, maxWidth: 118 }]}>
+                              <Text
+                                style={[styles.dayBankBadgeText, { color: colors.textMuted }]}
+                                numberOfLines={1}
+                              >
                                 {t.bankName || 'GCash'}
                               </Text>
                             </View>
@@ -991,7 +1036,7 @@ export const PlanScreen = () => {
               </View>
             </View>
 
-            {isGoalsLoading ? (
+            {(isGoalsLoading || isFocusSkeleton) ? (
               <View style={{ gap: 14 }}>
                 <SkeletonGoalCard />
                 <SkeletonGoalCard />
@@ -1075,6 +1120,12 @@ export const PlanScreen = () => {
         {/* TAB 3: BACKUP, EXPORT & OFFLINE RAG AI HUB                */}
         {/* ========================================================= */}
         {activeTab === 'data' && (
+          isFocusSkeleton ? (
+            <View style={{ gap: 14 }}>
+              <SkeletonGoalCard />
+              <SkeletonGoalCard />
+            </View>
+          ) : (
           <View style={{ gap: 16 }}>
             {/* Geko AI Offline RAG Brain Card */}
             <View style={[styles.aiHubCard, { backgroundColor: colors.surfaceHighlight, borderColor: colors.border }]}>
@@ -1213,6 +1264,7 @@ export const PlanScreen = () => {
               </TouchableOpacity>
             </View>
           </View>
+          )
         )}
       </ScrollView>
 
@@ -1899,10 +1951,11 @@ const styles = StyleSheet.create({
   dayTransactionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
     borderRadius: 14,
     borderWidth: 1,
-    gap: 12,
+    gap: 9,
   },
   miniCardWrapper: {
     alignItems: 'center',
@@ -1916,22 +1969,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayTransTitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   utangBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
-    borderRadius: 6,
+    borderRadius: 5,
   },
   utangBadgeText: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: '800',
     color: '#EF4444',
   },
   dayTransNote: {
-    fontSize: 12,
-    maxWidth: 130,
+    fontSize: 11.5,
   },
   dayTransDot: {
     fontSize: 10,

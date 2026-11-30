@@ -8,7 +8,7 @@ import { enforceContextWindow } from '../services/ai/memory/contextWindow';
 import { ChatMessage } from '../types/ai';
 import { uuidv4 } from '../utils/uuid';
 
-import { processAIIntent } from '../services/ai/aiActionExecutor';
+import { processAIIntent, clearPendingAIIntent } from '../services/ai/aiActionExecutor';
 
 const STORAGE_KEY = 'geko_chat_history_v1';
 
@@ -71,8 +71,22 @@ export const useRAGChat = (options?: UseRAGChatOptions) => {
     setCurrentStream('');
 
     try {
-      // 0. Check & Execute Action Intent First (accounts, goals, installments, transactions)
-      const actionRes = await processAIIntent(text);
+      // Helper to simulate fast, clean typing effect for instant action replies
+      const streamFastText = async (targetText: string) => {
+        setCurrentStream('');
+        const words = targetText.split(/(?<=\s)/);
+        const chunkSize = words.length > 35 ? 3 : 2;
+        let built = '';
+        for (let i = 0; i < words.length; i += chunkSize) {
+          built += words.slice(i, i + chunkSize).join('');
+          setCurrentStream(built);
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        setCurrentStream('');
+      };
+
+      // 0. Check & Execute Action Intent First (accounts, goals, installments, transactions, habit roasts)
+      const actionRes = await processAIIntent(text, nextMessages);
       if (actionRes.executed && actionRes.message) {
         DeviceEventEmitter.emit('transactions_updated');
         DeviceEventEmitter.emit('goals_updated');
@@ -87,6 +101,9 @@ export const useRAGChat = (options?: UseRAGChatOptions) => {
           }
         }
 
+        // Fast typing animation for the first response bubble
+        await streamFastText(actionRes.message);
+
         const assistantMsg: ChatMessage = {
           id: uuidv4(),
           role: 'assistant',
@@ -99,6 +116,24 @@ export const useRAGChat = (options?: UseRAGChatOptions) => {
           persistMessages(updated);
           return updated;
         });
+
+        // If Geko AI has a human barkada follow-up reaction bubble, pause briefly then type it fast!
+        if (actionRes.followUpMessage) {
+          await new Promise(resolve => setTimeout(resolve, 260));
+          await streamFastText(actionRes.followUpMessage);
+
+          const followUpMsg: ChatMessage = {
+            id: uuidv4(),
+            role: 'assistant',
+            content: actionRes.followUpMessage,
+            timestamp: Date.now() + 1,
+          };
+          setMessages(prev => {
+            const updated = [...prev, followUpMsg];
+            persistMessages(updated);
+            return updated;
+          });
+        }
         return;
       }
 
@@ -146,6 +181,7 @@ export const useRAGChat = (options?: UseRAGChatOptions) => {
   }, [isGenerating]);
 
   const clearHistory = useCallback(async () => {
+    clearPendingAIIntent();
     setMessages([]);
     setCurrentStream('');
     try {

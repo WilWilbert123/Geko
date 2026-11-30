@@ -19,9 +19,28 @@ import { RecentActivity } from '../components/home/RecentActivity';
 import { useTodayStats } from '../hooks/useTodayStats';
 import { useCurrency } from '../hooks/useCurrency';
 import { useCards } from '../hooks/useCards';
-import { getDisplayName, setDisplayName, subscribeUserStore } from '../store/userStore';
+import {
+  getDisplayName,
+  setDisplayName,
+  getCutoffIncome,
+  setCutoffIncome,
+  subscribeUserStore,
+} from '../store/userStore';
+import { formatCurrency } from '../utils/formatters';
 import { ThemeTogglePill } from '../components/common/ThemeTogglePill';
-import { Sun, Moon, User, Check, Trash2, X } from 'lucide-react-native';
+import {
+  Sun,
+  Moon,
+  User,
+  Check,
+  Trash2,
+  X,
+  ShieldCheck,
+  CreditCard,
+  Wallet,
+  RotateCcw,
+  ChevronRight,
+} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
 type Props = any;
@@ -43,14 +62,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const { balance, refresh: refreshTransactions } = useTransactions();
   const { spentToday, refresh: refreshStats } = useTodayStats();
   const { currency, toggleCurrency, symbol } = useCurrency();
-  const { totalAssets, resetAllCardBalances } = useCards();
+  const { cards, totalAssets, netWorth, resetAllCardBalances } = useCards();
 
   const displayName = useSyncExternalStore(subscribeUserStore, getDisplayName);
+  const cutoffIncome = useSyncExternalStore(subscribeUserStore, getCutoffIncome);
 
   const [refreshing, setRefreshing] = useState(false);
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
   const [inputName, setInputName] = useState(displayName || '');
+  const [inputCutoff, setInputCutoff] = useState(String(cutoffIncome || 15000));
 
   // Show onboarding prompt if user has not set a name yet
   const showOnboarding = !displayName || displayName.trim().length === 0;
@@ -64,6 +85,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleSaveName = (nameToSave: string) => {
     const trimmed = nameToSave.trim();
+    const parsedCutoff = parseFloat(inputCutoff.replace(/,/g, ''));
+    if (!isNaN(parsedCutoff) && parsedCutoff >= 0) {
+      setCutoffIncome(parsedCutoff);
+    }
     if (trimmed) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDisplayName(trimmed);
@@ -139,6 +164,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               setInputName(displayName || '');
+              setInputCutoff(String(cutoffIncome || 15000));
               setProfileModalVisible(true);
             }}
           >
@@ -204,73 +230,224 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         visible={showOnboarding || profileModalVisible}
         transparent
         animationType="fade"
+        onRequestClose={() => !showOnboarding && setProfileModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.profileCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            {/* Top Profile Banner */}
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {showOnboarding ? "What's your name?" : 'Local Profile & Data'}
-              </Text>
+              <View style={styles.profileHeaderLeft}>
+                <View
+                  style={[
+                    styles.profileAvatarLarge,
+                    {
+                      backgroundColor: `${colors.primary}18`,
+                      borderColor: `${colors.primary}45`,
+                    },
+                  ]}
+                >
+                  {displayName && displayName.trim().length > 0 ? (
+                    <Text style={[styles.profileAvatarInitial, { color: colors.primary }]}>
+                      {displayName.trim().charAt(0).toUpperCase()}
+                    </Text>
+                  ) : (
+                    <User size={22} color={colors.primary} strokeWidth={2.2} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]} numberOfLines={1}>
+                    {showOnboarding ? "What's your name?" : displayName || 'Local Profile'}
+                  </Text>
+                  <View style={styles.vaultStatusRow}>
+                    <View style={[styles.vaultDot, { backgroundColor: colors.primary }]} />
+                    <Text style={[styles.vaultStatusText, { color: colors.textMuted }]}>
+                      100% Offline Local Vault
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
               {!showOnboarding && (
-                <TouchableOpacity onPress={() => setProfileModalVisible(false)}>
-                  <X size={20} color={colors.textMuted} />
+                <TouchableOpacity
+                  style={[styles.closeCircleBtn, { backgroundColor: colors.surfaceHighlight || colors.background }]}
+                  onPress={() => setProfileModalVisible(false)}
+                  activeOpacity={0.75}
+                >
+                  <X size={18} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
 
-            <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>
-              {showOnboarding
-                ? 'Welcome to Geko! Enter your name for local device personalization.'
-                : 'Your financial data is stored 100% locally on your device.'}
-            </Text>
+            {showOnboarding && (
+              <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>
+                Welcome to Geko! Enter your name for local device personalization.
+              </Text>
+            )}
 
+            {/* Live Financial Summary Strip */}
+            {!showOnboarding && (
+              <View
+                style={[
+                  styles.profileStatsRow,
+                  {
+                    backgroundColor: colors.surfaceHighlight || colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.profileStatItem}>
+                  <Text style={[styles.profileStatLabel, { color: colors.textMuted }]}>WALLETS</Text>
+                  <Text style={[styles.profileStatVal, { color: colors.text }]}>
+                    {cards.length} {cards.length === 1 ? 'Card' : 'Cards'}
+                  </Text>
+                </View>
+                <View style={[styles.profileStatDivider, { backgroundColor: colors.border }]} />
+                <View style={styles.profileStatItem}>
+                  <Text style={[styles.profileStatLabel, { color: colors.textMuted }]}>TOTAL CASH</Text>
+                  <Text style={[styles.profileStatVal, { color: colors.primary }]} numberOfLines={1}>
+                    {formatCurrency(totalAssets)}
+                  </Text>
+                </View>
+                <View style={[styles.profileStatDivider, { backgroundColor: colors.border }]} />
+                <View style={styles.profileStatItem}>
+                  <Text style={[styles.profileStatLabel, { color: colors.textMuted }]}>NET WORTH</Text>
+                  <Text style={[styles.profileStatVal, { color: colors.text }]} numberOfLines={1}>
+                    {formatCurrency(netWorth)}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Display Name & Payday Cutoff Inputs */}
+            <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>DISPLAY NAME</Text>
             <View style={styles.inputRow}>
               <TextInput
-                style={[styles.nameInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[
+                  styles.nameInput,
+                  {
+                    color: colors.text,
+                    borderColor: colors.border,
+                    backgroundColor: colors.background,
+                  },
+                ]}
                 placeholder="Enter your name (e.g. Wilbert)"
                 placeholderTextColor={colors.textMuted}
                 value={inputName}
                 onChangeText={setInputName}
                 autoFocus={showOnboarding}
               />
-              <TouchableOpacity
-                style={[styles.saveBtn, { backgroundColor: colors.primary }]}
-                onPress={() => handleSaveName(inputName)}
-              >
-                <Check size={18} color="#fff" />
-              </TouchableOpacity>
+              {showOnboarding && (
+                <TouchableOpacity
+                  style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+                  onPress={() => handleSaveName(inputName)}
+                >
+                  <Check size={18} color="#fff" />
+                </TouchableOpacity>
+              )}
             </View>
 
             {!showOnboarding && (
-              <View style={{ gap: 8, marginTop: 8 }}>
-                <TouchableOpacity
-                  style={[styles.dangerBtn, { borderColor: '#F43F5E33', backgroundColor: 'rgba(244, 63, 94, 0.1)', marginTop: 0 }]}
-                  onPress={handleResetCardBalances}
-                >
-                  <X size={16} color="#F43F5E" />
-                  <Text style={[styles.dangerBtnText, { color: '#F43F5E' }]}>Reset All Cards Balance to ₱0.00</Text>
-                </TouchableOpacity>
+              <>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+                  SALARY CUTOFF PAY (15TH & 30TH)
+                </Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    style={[
+                      styles.nameInput,
+                      {
+                        color: colors.text,
+                        borderColor: colors.border,
+                        backgroundColor: colors.background,
+                      },
+                    ]}
+                    placeholder="e.g. 15000"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    value={inputCutoff}
+                    onChangeText={setInputCutoff}
+                  />
+                  <TouchableOpacity
+                    style={[styles.saveProfileFullBtn, { backgroundColor: colors.primary }]}
+                    onPress={() => handleSaveName(inputName)}
+                    activeOpacity={0.85}
+                  >
+                    <Check size={16} color="#FFFFFF" strokeWidth={2.5} />
+                    <Text style={styles.saveProfileFullBtnText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
 
+                {/* Privacy & Data Disclosure Row */}
                 <TouchableOpacity
-                  style={[styles.dangerBtn, { borderColor: '#EF444422', backgroundColor: '#EF444411', marginTop: 0 }]}
-                  onPress={handleResetData}
-                >
-                  <Trash2 size={16} color="#EF4444" />
-                  <Text style={styles.dangerBtnText}>Reset All Financial Data</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.dangerBtn, { borderColor: colors.border, backgroundColor: colors.background, marginTop: 4 }]}
+                  style={[
+                    styles.privacyRowBtn,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.surfaceHighlight || colors.background,
+                    },
+                  ]}
                   onPress={() => {
                     setProfileModalVisible(false);
                     setPrivacyModalVisible(true);
                   }}
+                  activeOpacity={0.78}
                 >
-                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
-                    Privacy Policy & Data Disclosure
-                  </Text>
+                  <View style={styles.privacyRowLeft}>
+                    <View style={[styles.privacyIconWrap, { backgroundColor: `${colors.primary}18` }]}>
+                      <ShieldCheck size={16} color={colors.primary} />
+                    </View>
+                    <View>
+                      <Text style={[styles.privacyRowTitle, { color: colors.text }]}>
+                        Privacy Policy & Data Disclosure
+                      </Text>
+                      <Text style={[styles.privacyRowSub, { color: colors.textMuted }]}>
+                        AES-256 Encrypted SQLite • No Cloud Tracking
+                      </Text>
+                    </View>
+                  </View>
+                  <ChevronRight size={16} color={colors.textMuted} />
                 </TouchableOpacity>
-              </View>
+
+                {/* Data Management Section */}
+                <Text style={[styles.fieldLabel, { color: colors.textMuted, marginTop: 14 }]}>
+                  DATA MANAGEMENT
+                </Text>
+                <View style={styles.dangerActionsRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.compactDangerBtn,
+                      {
+                        borderColor: 'rgba(244, 63, 94, 0.25)',
+                        backgroundColor: 'rgba(244, 63, 94, 0.08)',
+                      },
+                    ]}
+                    onPress={handleResetCardBalances}
+                    activeOpacity={0.78}
+                  >
+                    <RotateCcw size={14} color="#F43F5E" />
+                    <Text style={[styles.compactDangerText, { color: '#F43F5E' }]}>
+                      Zero Balances
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.compactDangerBtn,
+                      {
+                        borderColor: 'rgba(239, 68, 68, 0.25)',
+                        backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      },
+                    ]}
+                    onPress={handleResetData}
+                    activeOpacity={0.78}
+                  >
+                    <Trash2 size={14} color="#EF4444" />
+                    <Text style={[styles.compactDangerText, { color: '#EF4444' }]}>
+                      Wipe All Data
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
             )}
           </View>
         </View>
@@ -383,58 +560,181 @@ const styles = StyleSheet.create({
   },
   profileCard: {
     width: '100%',
-    borderRadius: 24,
+    borderRadius: 26,
     borderWidth: 1,
-    padding: 24,
+    padding: 22,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 14,
+  },
+  profileHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  profileAvatarLarge: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatarInitial: {
+    fontSize: 20,
+    fontWeight: '800',
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  vaultStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  vaultDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  vaultStatusText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  closeCircleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    marginBottom: 16,
+  },
+  profileStatItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  profileStatDivider: {
+    width: 1,
+    height: 26,
+  },
+  profileStatLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginBottom: 3,
+  },
+  profileStatVal: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  fieldLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginBottom: 6,
   },
   modalSubtitle: {
     fontSize: 13,
-    marginBottom: 20,
+    marginBottom: 16,
     lineHeight: 18,
   },
   inputRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   nameInput: {
     flex: 1,
-    height: 48,
-    borderRadius: 16,
+    height: 46,
+    borderRadius: 14,
     borderWidth: 1,
-    paddingHorizontal: 16,
-    fontSize: 15,
+    paddingHorizontal: 14,
+    fontSize: 14.5,
+    fontWeight: '600',
   },
   saveBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dangerBtn: {
+  saveProfileFullBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    gap: 5,
+    paddingHorizontal: 18,
+    height: 46,
+    borderRadius: 14,
+  },
+  saveProfileFullBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  privacyRowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
     borderRadius: 16,
     borderWidth: 1,
-    gap: 8,
-    marginTop: 8,
+    marginTop: 4,
   },
-  dangerBtnText: {
-    color: '#EF4444',
+  privacyRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  privacyIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privacyRowTitle: {
+    fontSize: 13,
     fontWeight: '700',
-    fontSize: 14,
+  },
+  privacyRowSub: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  dangerActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  compactDangerBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  compactDangerText: {
+    fontWeight: '700',
+    fontSize: 12.5,
   },
 });

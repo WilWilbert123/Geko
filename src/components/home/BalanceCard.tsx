@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,11 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../hooks/useTheme';
 import { formatCurrency } from '../../utils/formatters';
 import { GekoCard3D } from '../wallet/GekoCard3D';
-import { SkeletonCard3D } from '../common/Skeleton';
+import { Skeleton, SkeletonCard3D } from '../common/Skeleton';
 import { TrendingDown, ArrowDown, PieChart, Edit3, X, Check, Wifi, Plus, ChevronRight } from 'lucide-react-native';
 import { useCards, Card } from '../../hooks/useCards';
 import { getBankTheme } from '../../utils/bankThemes';
@@ -34,6 +34,27 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const { cards, isLoading, totalAssets, updateCardBudget, updateCardDetails, resetAllCardBalances } = useCards();
 
   const [selectedBankId, setSelectedBankId] = useState<string>('ALL');
+  const [isFocusLoading, setIsFocusLoading] = useState(false);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerCardSkeleton = useCallback((duration = 280) => {
+    if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+    setIsFocusLoading(true);
+    focusTimerRef.current = setTimeout(() => {
+      setIsFocusLoading(false);
+    }, duration);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      triggerCardSkeleton(280);
+      return () => {
+        if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      };
+    }, [triggerCardSkeleton])
+  );
+
+  const showSkeleton = isLoading || isFocusLoading;
 
   // Edit Modal State (Balance & Budget)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -96,8 +117,39 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   return (
     <View style={styles.container}>
       {/* ── Bank Category / Account Selector Bar (Sleek Mini Cards) ── */}
-      {cards.length > 0 && (
+      {showSkeleton ? (
         <View style={styles.tabContainer}>
+          <View style={[styles.tabScrollContent, { flexDirection: 'row' }]}>
+            {[0, 1, 2].map((idx) => (
+              <View
+                key={`mini-skel-${idx}`}
+                style={[
+                  styles.miniCardTab,
+                  {
+                    backgroundColor: colors.surfaceHighlight || 'rgba(0,0,0,0.04)',
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    padding: 10,
+                    justifyContent: 'space-between',
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Skeleton width={46} height={8} borderRadius={3} />
+                  <Skeleton width={20} height={8} borderRadius={3} />
+                </View>
+                <Skeleton width={20} height={14} borderRadius={3} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Skeleton width={58} height={11} borderRadius={4} />
+                  <Skeleton width={22} height={8} borderRadius={3} />
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : (
+        cards.length > 0 && (
+          <View style={styles.tabContainer}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -117,7 +169,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               }}
               activeOpacity={0.85}
             >
-              <View style={{ flex: 1 }} pointerEvents="none">
+              <View style={styles.miniCardInnerClip} pointerEvents="none">
                 <GekoCard3D
                   balance={totalAssets || balance}
                   bankName="GEKO"
@@ -125,7 +177,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                   color1="#0F172A"
                   color2="#1E293B"
                   height={82}
-                  cornerRadius={0.04}
+                  cornerRadius={0.32}
                   interactive={false}
                   paymentNetwork="OTHER"
                 />
@@ -154,7 +206,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                   }}
                   activeOpacity={0.85}
                 >
-                  <View style={{ flex: 1 }} pointerEvents="none">
+                  <View style={styles.miniCardInnerClip} pointerEvents="none">
                     <GekoCard3D
                       balance={cBalance}
                       bankName={c.bankName}
@@ -162,7 +214,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
                       color1={c.color1 || theme.bg1}
                       color2={c.color2 || theme.bg2}
                       height={82}
-                      cornerRadius={0.04}
+                      cornerRadius={0.32}
                       interactive={false}
                       paymentNetwork={c.paymentNetwork || theme.network}
                     />
@@ -175,10 +227,11 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
             })}
           </ScrollView>
         </View>
+        )
       )}
 
       {/* ── Dynamic 3D GEKO Bank Card or Skeleton Loader ── */}
-      {isLoading ? (
+      {showSkeleton ? (
         <SkeletonCard3D />
       ) : (
         <GekoCard3D
@@ -197,7 +250,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
       )}
 
       {/* ── Hint when no accounts are connected ── */}
-      {!isLoading && cards.length === 0 && (
+      {!showSkeleton && cards.length === 0 && (
         <TouchableOpacity
           style={[styles.connectFirstCardHint, { backgroundColor: colors.surfaceHighlight || 'rgba(16, 185, 129, 0.06)' }]}
           activeOpacity={0.8}
@@ -235,17 +288,27 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
           onPress={() => openCardEditor(activeCard)}
           activeOpacity={0.8}
         >
-          <View style={styles.gridCardContent}>
-            <View style={[styles.iconContainer, { backgroundColor: 'rgba(239, 68, 68, 0.12)' }]}>
-              <ArrowDown size={17} color="#EF4444" strokeWidth={2.5} />
+          {showSkeleton ? (
+            <View style={styles.gridCardContent}>
+              <Skeleton width={32} height={32} borderRadius={10} />
+              <View style={{ flex: 1, gap: 5 }}>
+                <Skeleton width={64} height={9} borderRadius={3} />
+                <Skeleton width={82} height={16} borderRadius={4} />
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Spent Today</Text>
-              <Text style={[styles.statValue, { color: '#EF4444' }]} numberOfLines={1}>
-                {formatCurrency(spentToday)}
-              </Text>
+          ) : (
+            <View style={styles.gridCardContent}>
+              <View style={[styles.iconContainer, { backgroundColor: 'rgba(239, 68, 68, 0.12)' }]}>
+                <ArrowDown size={17} color="#EF4444" strokeWidth={2.5} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.statLabel, { color: colors.textMuted }]}>Spent Today</Text>
+                <Text style={[styles.statValue, { color: '#EF4444' }]} numberOfLines={1}>
+                  {formatCurrency(spentToday)}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
         </TouchableOpacity>
 
         {/* Right Card: Budget Left (Green) */}
@@ -260,17 +323,27 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
           onPress={() => openCardEditor(activeCard)}
           activeOpacity={0.8}
         >
-          <View style={styles.gridCardContent}>
-            <View style={[styles.iconContainer, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-              <PieChart size={17} color="#10B981" strokeWidth={2.2} />
+          {showSkeleton ? (
+            <View style={styles.gridCardContent}>
+              <Skeleton width={32} height={32} borderRadius={10} />
+              <View style={{ flex: 1, gap: 5 }}>
+                <Skeleton width={64} height={9} borderRadius={3} />
+                <Skeleton width={88} height={16} borderRadius={4} />
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Budget Left</Text>
-              <Text style={[styles.statValue, { color: '#10B981' }]} numberOfLines={1}>
-                {formatCurrency(displayBudgetLeft)}
-              </Text>
+          ) : (
+            <View style={styles.gridCardContent}>
+              <View style={[styles.iconContainer, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+                <PieChart size={17} color="#10B981" strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.statLabel, { color: colors.textMuted }]}>Budget Left</Text>
+                <Text style={[styles.statValue, { color: '#10B981' }]} numberOfLines={1}>
+                  {formatCurrency(displayBudgetLeft)}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -384,14 +457,20 @@ const styles = StyleSheet.create({
   miniCardTab: {
     width: 130,
     height: 82,
-    borderRadius: 8,
+    borderRadius: 14,
     position: 'relative',
     backgroundColor: 'transparent',
+    overflow: 'hidden',
+  },
+  miniCardInnerClip: {
+    flex: 1,
+    borderRadius: 12,
+    overflow: 'hidden',
   },
   miniCardActive: {
     borderWidth: 2,
     borderColor: '#38BDF8',
-    borderRadius: 8,
+    borderRadius: 14,
     opacity: 1,
     transform: [{ scale: 1.04 }],
     shadowColor: '#38BDF8',
@@ -403,7 +482,7 @@ const styles = StyleSheet.create({
   miniCardInactive: {
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 8,
+    borderRadius: 14,
     opacity: 0.85,
   },
   mini3DActiveGlowDot: {

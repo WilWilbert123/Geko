@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing } from 'react-native-reanimated';
 import { useTheme } from '../../hooks/useTheme';
+import { renderFormattedChatText } from './ChatBubble';
 
 interface StreamingTextProps {
   text: string;
@@ -34,7 +35,7 @@ export const StreamingText: React.FC<StreamingTextProps> = ({ text, isGenerating
     <View style={styles.container}>
       <View style={[styles.bubble, { backgroundColor: colors.surfaceHighlight }]}>
         <Text style={[styles.text, { color: colors.text }]}>
-          {text}
+          {renderFormattedChatText(text)}
           {isGenerating && (
             <Animated.View style={[styles.cursor, { backgroundColor: colors.primary }, cursorStyle]} />
           )}

@@ -27,6 +27,8 @@ const KNOWN_BANKS = [
   'RCBC',
   'EastWest',
   'Chinabank',
+  'HSBC',
+  'CIMB Bank',
   'CIMB',
   'Tonik',
   'OwnBank',
@@ -43,7 +45,24 @@ const KNOWN_BANKS = [
   'ShopeePay',
   'PayPal',
   'Payoneer',
+  'Beep',
+  'PalawanPay',
+  'BanKo',
+  'Coins.ph',
+  'CLiQQ',
+  'Autosweep',
+  'Easytrip',
+  'SMAC',
+  'Robinsons',
+  'Puregold',
+  'Mastercard',
+  'Citibank',
+  'PSBank',
+  'AUB',
+  'Maybank',
+  'DBP',
   'Visa',
+  'Physical Cash',
   'Cash',
 ];
 
@@ -98,6 +117,27 @@ export const extractCardsFromText = (
   userCards: Card[] = []
 ): ExtractedCardInfo[] => {
   if (!text) return [];
+
+  const cleanText = text.replace(/\*\*/g, '');
+
+  // If Geko AI is asking a question for the starting balance of a non-existent card,
+  // or sending a follow-up barkada roast reaction bubble, do NOT render a duplicate card badge!
+  const isAskingStartingBalanceQuestion =
+    cleanText.includes('?') &&
+    /(?:magkano ang starting balance|how much will be the starting balance|how much is the starting balance|starting balance para sa iyong bagong|starting balance for your new)/i.test(
+      cleanText
+    ) &&
+    !/(?:natitirang balance|bagong balance|new\s+.*?\s+balance:|na-create na|created your new)/i.test(cleanText);
+
+  const isFollowUpRoastBubble =
+    /(?:sobrang gastos mo|tama ka na kakagastos|tama kana kaka gastos|tama kana kakagastos|tama kana kaka kape|matigbak ka ngani|parahubog kana|bili ka naman ng alak|dildil ka talaga ng asin|dildil asin|anak ng mayor|anak ka ba ng ceo|arayyy mo boi|aray mo boi|mag-laylow ka muna|spending like you're the ceo)/i.test(
+      cleanText
+    ) &&
+    !/(?:✓|na-record na ang|na-create na ang|logged\s+|created your new)/i.test(cleanText);
+
+  if (isAskingStartingBalanceQuestion || isFollowUpRoastBubble) {
+    return [];
+  }
 
   const foundMap = new Map<string, ExtractedCardInfo>();
 
@@ -171,8 +211,34 @@ export const extractCardsFromText = (
     }
   };
 
+  // Helper to extract confirmed final balance for any bank mentioned in action confirmations
+  // Always prioritizes final/remaining/new/total balance (e.g. ₱800.00) over "Starting Balance: ₱1,000.00"
+  const extractConfirmationBalance = (targetText: string): number | null => {
+    // 1. Final / Remaining / New / Total balance pattern:
+    const finalMatch = targetText.match(
+      /(?:natitirang balance|remaining balance|bagong balance|total balance|kabuuang balance|final balance|current balance|balance is now|balance ngayon ay|new\s+[A-Za-z0-9\s.&-]{1,25}\s+balance)[^₱\d]*₱?\s*([\d,]+(?:\.\d+)?)/i
+    );
+    if (finalMatch) {
+      const val = parseFloat(finalMatch[1].replace(/,/g, ''));
+      if (!isNaN(val)) return val;
+    }
+
+    // 2. Initial / deposit with balance pattern (only used when there is no deduction/remaining balance):
+    const withMatch = targetText.match(
+      /(?:account with|card with|na may panimulang balance na|na may|panimulang balance)\s*₱?\s*([\d,]+(?:\.\d+)?)/i
+    );
+    if (withMatch) {
+      const val = parseFloat(withMatch[1].replace(/,/g, ''));
+      if (!isNaN(val)) return val;
+    }
+
+    return null;
+  };
+
+  const textConfirmedBal = extractConfirmationBalance(cleanText);
+
   // 1. Line list pattern (e.g. "BPI = 1,290" or "GCash: ₱280.00" or "Cash = 500")
-  const lines = text.split(/\r?\n/);
+  const lines = cleanText.split(/\r?\n/);
   for (const line of lines) {
     const listMatch = line.match(/^\s*([A-Za-z0-9\s-]+?)\s*[:=–-]\s*₱?\s*([\d,]+(?:\.\d+)?)\b/);
     if (listMatch) {
@@ -185,69 +251,58 @@ export const extractCardsFromText = (
     }
   }
 
-  // 2. Sentence balance pattern (e.g. "balance sa GCash ay ₱500.00" or "Natitirang balance sa GCash: ₱280.00")
-  const sentenceRegex = /(?:balance|natitirang balance|natitirang pera|pera|laman|remaining|owed)(?:\s+(?:mo|ko|ng|sa|in|on|for|from|ay))*\s+([A-Za-z0-9\s-]+?)(?:\s+(?:ay|is|na|sa|:|=|-))*\s*₱?\s*([\d,]+(?:\.\d+)?)/gi;
+  // 2. Sentence balance pattern (e.g. "balance sa GCash ay ₱500.00" or "Natitirang balance sa GCash: ₱800.00")
+  const sentenceRegex = /(?:natitirang balance|bagong balance|remaining balance|balance|natitirang pera|pera|laman|remaining|owed)(?:\s+(?:mo|ko|ng|sa|in|on|for|from|ay))+\s+([A-Za-z0-9\s.&-]+?)(?:\s+(?:ay|is|na|sa|:|=|-))+\s*₱?\s*([\d,]+(?:\.\d+)?)/gi;
   let sMatch;
-  while ((sMatch = sentenceRegex.exec(text)) !== null) {
+  while ((sMatch = sentenceRegex.exec(cleanText)) !== null) {
     const rawBank = sMatch[1] ? sMatch[1].trim() : '';
     const rawBal = parseFloat(sMatch[2].replace(/,/g, ''));
     if (rawBank) {
       const matchRes = findMatchingBank(rawBank);
       if (matchRes) {
         resolveAndSetCard(matchRes.canonicalName, !isNaN(rawBal) ? rawBal : undefined, matchRes.matchedCard);
+      } else if (rawBank.length >= 2 && rawBank.length <= 22 && !isNaN(rawBal)) {
+        resolveAndSetCard(rawBank, rawBal);
       }
     }
   }
 
-  // Helper to extract confirmed balance for any bank mentioned in action confirmations
-  const extractConfirmationBalance = (targetText: string): number | null => {
-    // 1. Total balance / new balance pattern:
-    // e.g. "Total balance is now **₱2,300.00**", "Total balance: **₱2,300.00**", "kabuuang balance mo ngayon ay **₱2,300.00**", "New GoTyme balance: **₱2,300.00**"
-    const totalMatch = targetText.match(/(?:total balance|kabuuang balance|bagong balance|new.*?balance|balance is now|balance ngayon ay).*?₱\s*([\d,]+(?:\.\d+)?)/i);
-    if (totalMatch) {
-      const val = parseFloat(totalMatch[1].replace(/,/g, ''));
-      if (!isNaN(val)) return val;
+  // 2.5. Direct confirmation pattern for "New <BankName> balance: ₱800.00" (including custom card names)
+  const newBankBalMatch = cleanText.match(/\bNew\s+([A-Za-z0-9][A-Za-z0-9\s.&-]{0,22}?)\s+balance\s*:\s*₱?\s*([\d,]+(?:\.\d+)?)/i);
+  if (newBankBalMatch) {
+    const rawBank = newBankBalMatch[1].trim();
+    const rawBal = parseFloat(newBankBalMatch[2].replace(/,/g, ''));
+    const matchRes = findMatchingBank(rawBank);
+    if (matchRes && !isNaN(rawBal)) {
+      resolveAndSetCard(matchRes.canonicalName, rawBal, matchRes.matchedCard);
+    } else if (!isNaN(rawBal)) {
+      resolveAndSetCard(rawBank, rawBal);
     }
-
-    // 2. Initial / deposit with balance pattern:
-    // e.g. "Created GoTyme account with **₱2,000.00** balance", "na may **₱2,000.00** balance"
-    const withMatch = targetText.match(/(?:with|na may|initial balance|panimulang balance).*?₱\s*([\d,]+(?:\.\d+)?)/i);
-    if (withMatch) {
-      const val = parseFloat(withMatch[1].replace(/,/g, ''));
-      if (!isNaN(val)) return val;
-    }
-
-    return null;
-  };
-
-  const textConfirmedBal = extractConfirmationBalance(text);
+  }
 
   // 3. Check for specific cards mentioned with strict word boundaries in text
   for (const card of userCards) {
     const bKey = getCanonicalBankKey(card.bankName);
-    const isMentioned = isBankInText(card.bankName, text) || (bKey && isBankInText(bKey, text));
+    const isMentioned = isBankInText(card.bankName, cleanText) || (bKey && isBankInText(bKey, cleanText));
     if (isMentioned) {
-      // If the text explicitly confirms a total/new balance, prioritize that balance!
+      // If the text explicitly confirms a total/new/remaining balance, prioritize that balance!
       const balToUse = textConfirmedBal !== null ? textConfirmedBal : undefined;
       resolveAndSetCard(card.bankName, balToUse, card);
     }
   }
 
   // 4. Fallback for KNOWN_BANKS:
-  // If user already has cards in userCards, NEVER add a 0-balance phantom card for a bank that is already owned or unowned!
   for (const kBank of KNOWN_BANKS) {
     const key = getCanonicalBankKey(kBank);
     const userCard = userCards.find(c => getCanonicalBankKey(c.bankName) === key);
     if (userCard) {
-      // If user owns this bank and it was mentioned in text, ensure it's displayed using the user's real card
-      if (isBankInText(kBank, text)) {
+      if (isBankInText(kBank, cleanText)) {
         const balToUse = textConfirmedBal !== null ? textConfirmedBal : undefined;
         resolveAndSetCard(userCard.bankName, balToUse, userCard);
       }
     } else {
-      // Also render the card badge when the bot response explicitly confirms a transaction or creation on a known bank/cash card
-      const explicitlyUsedInReply = new RegExp(`(?:nabawas|nadagdag|naidagdag|na-add|recorded|deducted|added|created|create|na-create|success|logged).*\\b${kBank}\\b`, 'i').test(text);
-      if ((userCards.length === 0 || explicitlyUsedInReply) && isBankInText(kBank, text)) {
+      const explicitlyUsedInReply = new RegExp(`(?:nabawas|nadagdag|naidagdag|na-add|recorded|deducted|added|created|create|na-create|success|logged|natitirang balance).*\\b${kBank.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(cleanText);
+      if ((userCards.length === 0 || explicitlyUsedInReply) && isBankInText(kBank, cleanText)) {
         const balToUse = textConfirmedBal !== null ? textConfirmedBal : undefined;
         resolveAndSetCard(kBank, balToUse);
       }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -10,7 +10,7 @@ import {
   Pressable,
   ScrollView,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useTheme } from '../../hooks/useTheme';
@@ -438,6 +438,23 @@ export const RecentActivity = () => {
   const { colors, isDark } = useTheme();
   const { transactions, isLoading } = useTransactions();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [isFocusLoading, setIsFocusLoading] = useState(false);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      setIsFocusLoading(true);
+      focusTimerRef.current = setTimeout(() => {
+        setIsFocusLoading(false);
+      }, 280);
+      return () => {
+        if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      };
+    }, [])
+  );
+
+  const showSkeleton = isLoading || isFocusLoading;
 
   const sorted = [...transactions].sort((a, b) => Number(b.date) - Number(a.date));
   const limited = sorted.slice(0, 5);
@@ -467,7 +484,7 @@ export const RecentActivity = () => {
         )}
       </View>
 
-      {isLoading ? (
+      {showSkeleton ? (
         <View style={styles.activityList}>
           <SkeletonTransactionItem />
           <SkeletonTransactionItem />

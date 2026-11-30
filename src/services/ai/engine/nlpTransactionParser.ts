@@ -1,3 +1,5 @@
+import { ALL_CARD_PRESETS, findPresetByName } from '../../../utils/cardPresets';
+
 export interface ParsedTransaction {
   amount: number;
   type: 'expense' | 'income' | 'transfer' | 'credit_purchase' | 'credit_payment';
@@ -52,38 +54,60 @@ const INCOME_KEYWORDS = [
   'plus',
 ];
 
-const BANK_KEYWORDS: Record<string, string[]> = {
+export const BANK_KEYWORDS: Record<string, string[]> = {
   GCash: ['gcash', 'g-cash', 'g cash', 'gcash credit', 'gcash e-wallet', 'gcash ewallet', 'gcash wallet'],
   GoTyme: ['gotyme', 'go tyme', 'go-tyme', 'gotime', 'go time', 'tyme', 'gotyme bank', 'go-time'],
   BPI: ['bpi', 'bpi bank', 'bpi savings', 'bpi rewards', 'bpi gold', 'bpi platinum', 'bpi amore', 'bpi signature', 'bpi epay'],
   Maya: ['maya', 'paymaya', 'pay maya', 'pay-maya', 'maya black', 'maya bank'],
-  Landbank: ['landbank', 'land bank', 'land-bank', 'ofbank'],
+  Landbank: ['landbank', 'land bank', 'land-bank'],
   PNB: ['pnb', 'pnb bank', 'pnb ze-lo', 'pnb mabuhay miles', 'mabuhay miles'],
   BDO: ['bdo', 'bdo bank', 'bdo shopmore', 'bdo gold', 'bdo visa', 'bdo platinum', 'bdo unibank'],
   MariBank: ['maribank', 'mari bank', 'mari-bank'],
-  SeaBank: ['seabank', 'sea bank'],
+  SeaBank: ['seabank', 'sea bank', 'sea-bank'],
   Metrobank: ['metrobank', 'metro bank', 'metro-bank', 'metrobank titanium', 'metrobank platinum', 'metrobank m free', 'metrobank world'],
-  UnionBank: ['unionbank', 'union bank', 'union-bank', 'ub', 'uniondigital', 'unionbank rewards', 'unionbank miles'],
-  SecurityBank: ['security bank', 'securitybank', 'sb', 'security bank wave', 'security bank platinum', 'security bank world'],
+  UnionBank: ['unionbank', 'union bank', 'union-bank', 'ub', 'unionbank rewards', 'unionbank miles'],
+  'Security Bank': ['security bank', 'securitybank', 'sb', 'security bank wave', 'security bank platinum', 'security bank world'],
   RCBC: ['rcbc', 'rcbc bank', 'rcbc rewards', 'rcbc black card', 'rcbc airasia', 'mywallet'],
   EastWest: ['eastwest', 'east west', 'east-west', 'eastwest priority', 'eastwest everyday', 'eastwest platinum'],
   HSBC: ['hsbc', 'hsbc bank', 'hsbc red', 'hsbc gold', 'hsbc platinum'],
-  GrabPay: ['grabpay', 'grab pay', 'grab'],
-  ShopeePay: ['shopeepay', 'shopee pay', 'shopee'],
+  GrabPay: ['grabpay', 'grab pay'],
+  ShopeePay: ['shopeepay', 'shopee pay'],
   Wise: ['wise', 'transferwise'],
   Tonik: ['tonik', 'tonik bank'],
-  CIMB: ['cimb', 'cimb bank'],
-  Chinabank: ['chinabank', 'china bank'],
+  'CIMB Bank': ['cimb', 'cimb bank'],
+  Chinabank: ['chinabank', 'china bank', 'china-bank'],
+  OwnBank: ['ownbank', 'own bank', 'own-bank'],
+  Komo: ['komo', 'komo bank'],
+  DiskarTech: ['diskartech', 'diskar tech'],
+  Salmon: ['salmon', 'salmon bank'],
+  'UNO Bank': ['uno bank', 'unobank', 'uno digital', 'uno'],
+  UnionDigital: ['uniondigital', 'union digital'],
+  OFBank: ['ofbank', 'of bank'],
+  Netbank: ['netbank', 'net bank'],
+  Zed: ['zed', 'zed card'],
   Beep: ['beep', 'beep card'],
   PalawanPay: ['palawanpay', 'palawan pay', 'palawan'],
   BanKo: ['banko', 'bpi banko'],
   Payoneer: ['payoneer'],
   PayPal: ['paypal', 'pay pal'],
+  'Coins.ph': ['coins.ph', 'coinsph', 'coins ph'],
+  CLiQQ: ['cliqq', '7-eleven cliqq'],
+  Autosweep: ['autosweep', 'autosweep rfid'],
+  Easytrip: ['easytrip', 'easytrip rfid'],
+  SMAC: ['smac', 'sm advantage'],
+  Robinsons: ['robinsons rewards', 'robinsons bank'],
+  Puregold: ['puregold perks'],
+  Mastercard: ['mastercard', 'master card'],
+  Citibank: ['citibank', 'citi', 'citi bank'],
+  PSBank: ['psbank', 'ps bank'],
+  AUB: ['aub', 'asia united bank'],
+  Maybank: ['maybank', 'may bank'],
+  DBP: ['dbp', 'development bank'],
   Visa: ['visa', 'visa credit', 'credit card', 'creditcard', 'cc'],
   Cash: ['physical cash', 'geko cash', 'pera sa bulsa', 'papel', 'bulsa', 'cash money', 'kwarta'],
 };
 
-const CATEGORY_KEYWORDS: Record<string, string[]> = {
+export const CATEGORY_KEYWORDS: Record<string, string[]> = {
   Food: [
     'ulam',
     'kain',
@@ -120,6 +144,29 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     'tubig',
     'pizza',
     'burger',
+    'alak',
+    'beer',
+    'red horse',
+    'redhorse',
+    'san mig',
+    'san miguel',
+    'pilsen',
+    'gin',
+    'ginebra',
+    'alfonso',
+    'emperador',
+    'empe',
+    'soju',
+    'tequila',
+    'whiskey',
+    'vodka',
+    'brandy',
+    'tanduay',
+    'mojito',
+    'smirnoff',
+    'inuman',
+    'tagay',
+    'pulutan',
   ],
   Transport: [
     'pamasahe',
@@ -396,46 +443,116 @@ export const normalizeAmount = (text: string): number => {
 
 export const detectBank = (text: string): string | undefined => {
   const lower = text.toLowerCase();
-  
-  // 1. Check exact word boundaries for specific banks first
+
+  // 1. Check exact word boundaries for specific common banks first
   if (/\bgcash\b/i.test(lower) || /\bg-cash\b/i.test(lower) || /\bg cash\b/i.test(lower)) {
     return 'GCash';
   }
-  if (/\bgotyme\b/i.test(lower) || /\bgo-tyme\b/i.test(lower) || /\bgo tyme\b/i.test(lower)) {
+  if (/\bgotyme\b/i.test(lower) || /\bgo-tyme\b/i.test(lower) || /\bgo tyme\b/i.test(lower) || /\bgotime\b/i.test(lower)) {
     return 'GoTyme';
   }
-  if (/\bmaribank\b/i.test(lower) || /\bmari-bank\b/i.test(lower) || /\bmari bank\b/i.test(lower) || /\bseabank\b/i.test(lower)) {
+  if (/\bseabank\b/i.test(lower) || /\bsea-bank\b/i.test(lower) || /\bsea bank\b/i.test(lower)) {
+    return 'SeaBank';
+  }
+  if (/\bmaribank\b/i.test(lower) || /\bmari-bank\b/i.test(lower) || /\bmari bank\b/i.test(lower)) {
     return 'MariBank';
   }
   if (/\bmetrobank\b/i.test(lower) || /\bmetro-bank\b/i.test(lower) || /\bmetro bank\b/i.test(lower)) {
     return 'Metrobank';
   }
+  if (/\buniondigital\b/i.test(lower) || /\bunion digital\b/i.test(lower)) {
+    return 'UnionDigital';
+  }
   if (/\bunionbank\b/i.test(lower) || /\bunion-bank\b/i.test(lower) || /\bunion bank\b/i.test(lower)) {
     return 'UnionBank';
+  }
+  if (/\bofbank\b/i.test(lower) || /\bof bank\b/i.test(lower)) {
+    return 'OFBank';
   }
   if (/\blandbank\b/i.test(lower) || /\bland-bank\b/i.test(lower) || /\bland bank\b/i.test(lower)) {
     return 'Landbank';
   }
+  if (/\bsecurity bank\b/i.test(lower) || /\bsecuritybank\b/i.test(lower)) {
+    return 'Security Bank';
+  }
+  if (/\beastwest\b/i.test(lower) || /\beast west\b/i.test(lower) || /\beast-west\b/i.test(lower)) {
+    return 'EastWest';
+  }
+  if (/\bchinabank\b/i.test(lower) || /\bchina bank\b/i.test(lower)) {
+    return 'Chinabank';
+  }
+  if (/\brcbc\b/i.test(lower)) return 'RCBC';
   if (/\bpnb\b/i.test(lower)) return 'PNB';
   if (/\bbdo\b/i.test(lower)) return 'BDO';
   if (/\bbpi\b/i.test(lower)) return 'BPI';
-  if (/\bmaya\b/i.test(lower) || /\bpaymaya\b/i.test(lower)) return 'Maya';
+  if (/\bmaya\b/i.test(lower) || /\bpaymaya\b/i.test(lower) || /\bpay-maya\b/i.test(lower) || /\bpay maya\b/i.test(lower)) return 'Maya';
+  if (/\bcimb\b/i.test(lower)) return 'CIMB Bank';
+  if (/\btonik\b/i.test(lower)) return 'Tonik';
+  if (/\bownbank\b/i.test(lower) || /\bown bank\b/i.test(lower)) return 'OwnBank';
+  if (/\bkomo\b/i.test(lower)) return 'Komo';
+  if (/\bdiskartech\b/i.test(lower)) return 'DiskarTech';
+  if (/\bsalmon\b/i.test(lower)) return 'Salmon';
+  if (/\buno bank\b/i.test(lower) || /\bunobank\b/i.test(lower) || /\buno\b/i.test(lower)) return 'UNO Bank';
+  if (/\bnetbank\b/i.test(lower)) return 'Netbank';
+  if (/\bzed\b/i.test(lower)) return 'Zed';
+  if (/\bwise\b/i.test(lower) || /\btransferwise\b/i.test(lower)) return 'Wise';
+  if (/\bgrabpay\b/i.test(lower) || /\bgrab pay\b/i.test(lower)) return 'GrabPay';
+  if (/\bshopeepay\b/i.test(lower) || /\bshopee pay\b/i.test(lower)) return 'ShopeePay';
+  if (/\bpaypal\b/i.test(lower) || /\bpay pal\b/i.test(lower)) return 'PayPal';
+  if (/\bpayoneer\b/i.test(lower)) return 'Payoneer';
+  if (/\bhsbc\b/i.test(lower)) return 'HSBC';
+  if (/\bbeep\b/i.test(lower)) return 'Beep';
+  if (/\bpalawanpay\b/i.test(lower) || /\bpalawan pay\b/i.test(lower)) return 'PalawanPay';
+  if (/\bbanko\b/i.test(lower)) return 'BanKo';
+  if (/\bmastercard\b/i.test(lower)) return 'Mastercard';
   if (/\bvisa\b/i.test(lower)) return 'Visa';
-  
+
   // Standalone 'cash' word check (must NOT match 'gcash')
   if (/\bcash\b/i.test(lower) && !lower.includes('gcash')) {
     return 'Cash';
   }
 
+  // 2. Check BANK_KEYWORDS with strict word boundaries
   for (const [bank, keywords] of Object.entries(BANK_KEYWORDS)) {
     for (const kw of keywords) {
-      const kwCleaned = kw.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const cleaned = lower.replace(/[^a-z0-9]/g, '');
-      if (lower.includes(kw.toLowerCase()) || (kwCleaned.length >= 3 && cleaned.includes(kwCleaned))) {
+      const escaped = kw.toLowerCase().replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
         return bank;
       }
     }
   }
+
+  // 3. Check explicit payment method preposition (e.g., "gamit <CardName>", "using <CardName>", "via <CardName>", "thru <CardName>")
+  const viaMatch = text.match(
+    /\b(?:gamit(?:\s+(?:ang|ko|yung|ng|mo))?|using|via|thru|through|paid\s+with|bayad\s+gamit)\s+([a-zA-Z][a-zA-Z0-9.\-]*(?:\s+(?:bank|card|wallet|pay|digital|unibank|savings|rewards))?)/i
+  );
+  if (viaMatch && viaMatch[1]) {
+    const rawCandidate = viaMatch[1]
+      .replace(/\b(worth|halaga|for|para|sa|ng|na|at|and)\b.*$/i, '')
+      .trim();
+    if (rawCandidate && rawCandidate.length >= 2) {
+      if (/^grab$/i.test(rawCandidate)) return 'GrabPay';
+      if (/^shopee$/i.test(rawCandidate)) return 'ShopeePay';
+      const preset = findPresetByName(rawCandidate);
+      if (preset) return preset.shortName;
+      return rawCandidate
+        .split(/\s+/)
+        .map(w => (w.length <= 4 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+        .join(' ');
+    }
+  }
+
+  // 4. Check against ALL_CARD_PRESETS shortNames with strict word boundaries
+  for (const preset of ALL_CARD_PRESETS) {
+    const sName = preset.shortName.trim();
+    if (sName.length >= 3) {
+      const escaped = sName.toLowerCase().replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+        return sName;
+      }
+    }
+  }
+
   return undefined;
 };
 
@@ -469,7 +586,7 @@ const detectCategory = (text: string, isIncome: boolean): string => {
 
 const PREPOSITIONS = ['to', 'into', 'in', 'sa', 'papunta', 'dito', 'para', 'for', 'on', 'at', 'with', 'from', 'by'];
 
-const cleanNote = (rawText: string, isIncome: boolean = false): string => {
+const cleanNote = (rawText: string, isIncome: boolean = false, detectedBank?: string): string => {
   let lower = rawText.toLowerCase();
   const isLost = ['nawala', 'nawalan', 'lost', 'missing', 'stolen', 'nanakaw', 'nahulog'].some(w => lower.includes(w));
 
@@ -559,15 +676,22 @@ const cleanNote = (rawText: string, isIncome: boolean = false): string => {
 
   // 1. Strip payment method phrases and bank references so they never pollute the note
   // e.g. "gamit ko cash", "gamit ang cash", "gamit gcash", "via maya", "using bpi", "thru cash", "gamit gotyme"
+  if (detectedBank) {
+    const escapedBank = detectedBank.toLowerCase().replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+    lower = lower.replace(
+      new RegExp(`\\b(?:gamit(?:\\s+(?:ko|ang|namin|ng|mo|yung))?|via|thru|through|using|paid\\s+with|bayad\\s+sa|bayad\\s+gamit|sa|from|on|in)?\\s*\\b${escapedBank}\\b`, 'gi'),
+      ' '
+    );
+  }
   lower = lower
-    .replace(/\b(?:gamit(?:\s+(?:ko|ang|namin|ng|mo))?|via|thru|through|using|paid\s+with|bayad\s+sa|bayad\s+gamit)\s+(?:cash|gcash|maya|gotyme|bpi|bdo|unionbank|landbank|pnb|metrobank|seabank|maribank|visa|card|credit\s*card)\b/gi, ' ')
+    .replace(/\b(?:gamit(?:\s+(?:ko|ang|namin|ng|mo|yung))?|via|thru|through|using|paid\s+with|bayad\s+sa|bayad\s+gamit)\s+(?:cash|gcash|g-cash|maya|paymaya|gotyme|go-tyme|bpi|bdo|unionbank|uniondigital|landbank|ofbank|pnb|metrobank|seabank|maribank|security\s*bank|securitybank|rcbc|eastwest|chinabank|hsbc|cimb(?:\s*bank)?|tonik|ownbank|komo|diskartech|salmon|uno(?:\s*bank)?|netbank|zed|wise|grabpay|shopeepay|paypal|payoneer|beep|palawanpay|banko|mastercard|citibank|psbank|aub|maybank|dbp|visa|card|credit\s*card)\b/gi, ' ')
     .replace(/\b(?:gamit|gamitan|gamitin|using|via|thru|through)\b/gi, ' ')
-    .replace(/\b(?:cash|gcash|maya|gotyme|bpi|bdo|unionbank|landbank|pnb|metrobank|seabank|maribank|visa)\b/gi, ' ');
+    .replace(/\b(?:cash|gcash|g-cash|maya|paymaya|gotyme|go-tyme|bpi|bdo|unionbank|uniondigital|landbank|ofbank|pnb|metrobank|seabank|maribank|security\s*bank|securitybank|rcbc|eastwest|chinabank|hsbc|cimb(?:\s*bank)?|tonik|ownbank|komo|diskartech|salmon|uno(?:\s*bank)?|netbank|zed|wise|grabpay|shopeepay|paypal|payoneer|beep|palawanpay|banko|mastercard|citibank|psbank|aub|maybank|dbp|visa)\b/gi, ' ');
 
   // 2. Strip transaction verbs & filler words
   lower = lower
-    .replace(/\b(?:bumili|bili|nagbayad|pambili|pambayad|nagastos|gastos|naglabas|binili|order|nag-order)\b/gi, ' ')
-    .replace(/\b(?:ako|kami|tayo|siya|sila|ko|namin|mo|niya|ng|nang|sa|kay|para|mga|worth|pesos|peso|php|[p₱])\b/gi, ' ')
+    .replace(/\b(?:bumili|bili|nagbayad|bayad|pambili|pambayad|nagastos|gumastos|gastos|naglabas|binili|order|nag-order|ordered|bought|buy|spent|spend|paid|pay|kain|kumain)\b/gi, ' ')
+    .replace(/\b(?:ako|kami|tayo|siya|sila|ko|namin|mo|niya|ng|nang|sa|kay|para|mga|worth|pesos|peso|php|for|on|in|from|at|to|[p₱])\b/gi, ' ')
     .replace(/\b\d+(?:,\d{3})*(?:\.\d{1,2})?(?:k)?\b/gi, ' ');
 
   let result = lower.replace(/\s+/g, ' ').trim();
@@ -729,7 +853,7 @@ export const parseTransactionsFromText = (input: string): ParsedTransaction[] =>
     if (amount > 0) {
       const isIncome = !isExplicitExpense && INCOME_KEYWORDS.some((kw) => lowerSegment.includes(kw));
       const categoryId = detectCategory(segment, isIncome);
-      const note = cleanNote(segment, isIncome) || (isIncome ? 'Cash-In / Deposit' : (isDebtOrLoan ? 'Utang / Debt' : 'Expense'));
+      const note = cleanNote(segment, isIncome, segmentBank) || (isIncome ? 'Cash-In / Deposit' : (isDebtOrLoan ? 'Utang / Debt' : 'Expense'));
       const isCredit = segmentBank.toLowerCase() === 'visa';
 
       results.push({
