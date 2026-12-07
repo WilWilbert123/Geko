@@ -2009,6 +2009,15 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
           }
         }
 
+        // Determine whether this card has a light/white surface so text & icons render in crisp black
+        float avgBaseLum = dot((uColor1 + uColor2) * 0.5, vec3(0.299, 0.587, 0.114));
+        bool isLightCardSurface =
+          (uCardType == 24) || // Autosweep RFID (cream/white)
+          (uCardType == 42) || // Mercury Drug (pearl white)
+          (uCardType == 21) || // ZED (bright yellow)
+          (uCardType == 20) || // Pearl & Ice Frost
+          (avgBaseLum > 0.62);
+
         // 4. Contactless / NFC Wave - Only for cards with EMV chip
         if (hasChip) {
           vec2 nfcCenter = (uCardType == 0) ? vec2(0.300, 0.68) : vec2(0.285, 0.54);
@@ -2020,7 +2029,8 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
             float arc3 = smoothstep(0.0035, 0.0, abs(nfcDist - 0.038));
             float arc4 = smoothstep(0.0035, 0.0, abs(nfcDist - 0.050));
             float nfcTotal = max(max(arc1, arc2), max(arc3, arc4));
-            col = mix(col, vec3(0.85, 0.88, 0.94), nfcTotal * 0.9);
+            vec3 nfcCol = isLightCardSurface ? vec3(0.14, 0.16, 0.20) : vec3(0.85, 0.88, 0.94);
+            col = mix(col, nfcCol, nfcTotal * 0.9);
           }
         }
 
@@ -2094,14 +2104,21 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
 
         // 7. EMBOSSED CARD BALANCE & DETAILS (Rendered directly ON the physical card!)
         vec4 textSample = texture2D(uTextTexture, vUv);
+        bool useDarkText = false;
         if (textSample.a > 0.05) {
           vec3 textColor;
-          if (uCardType == 2 && vUv.y < 0.40) {
+          if (isLightCardSurface) {
+            // Autosweep RFID & any light/white/cream/pastel card: crisp deep black lettering
+            textColor = vec3(0.05, 0.06, 0.09);
+            useDarkText = true;
+          } else if (uCardType == 2 && vUv.y < 0.40) {
             // GoTyme: Sleek dark obsidian lettering on bottom electric cyan half (matching real card)
             textColor = vec3(0.06, 0.08, 0.12);
+            useDarkText = true;
           } else if (uCardType == 6) {
             // PNB Gold Visa: Deep obsidian / navy black embossed lettering for contrast on Gold
             textColor = vec3(0.08, 0.06, 0.02);
+            useDarkText = true;
           } else if (uNetwork == 2 && vUv.x > 0.70 && vUv.y < 0.25) {
             // Visa Embossed Letters: Pure bright white with metallic gleam (transparent background)
             vec3 visaWhite = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 1.0, 1.0), vUv.y);
@@ -2128,7 +2145,9 @@ const GekoCard3DComponent: React.FC<GekoCard3DProps> = ({
         vec3 pureSilverSheen = vec3(0.96, 0.98, 1.0) * sweep * 0.45;
         vec3 holographicGleam = holoRainbow * sweep * 0.25;
         
-        col += pureSilverSheen + holographicGleam;
+        // Keep dark text sharp and legible even when the metallic light sweep passes over it
+        float sheenWeight = (useDarkText && textSample.a > 0.05) ? 0.12 : 1.0;
+        col += (pureSilverSheen + holographicGleam) * sheenWeight;
 
         // 10. 3D Outer Bevel Rim Light & Ambient Occlusion (True rounded corner rim)
         vec2 rimUv = vUv - vec2(0.5);

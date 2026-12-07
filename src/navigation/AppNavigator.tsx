@@ -21,7 +21,7 @@ const MainTabs = () => {
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        lazy: false,
+        lazy: true,
         unmountOnBlur: false,
       }}
     >

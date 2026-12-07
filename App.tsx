@@ -80,10 +80,14 @@ export default function App() {
   return (
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: showIntro ? INTRO_BG_BOTTOM : colors.background }}>
-        <SafeAreaProvider>
+        <StatusBar
+          style={showIntro || showOnboarding ? 'light' : theme === 'dark' ? 'light' : 'dark'}
+          translucent
+          backgroundColor="transparent"
+        />
+        <SafeAreaProvider style={{ backgroundColor: showIntro ? INTRO_BG_BOTTOM : colors.background }}>
           {dbReady && (
             <NavigationContainer>
-              <StatusBar style={showIntro || showOnboarding ? 'light' : theme === 'dark' ? 'light' : 'dark'} />
               <AppNavigator />
             </NavigationContainer>
           )}

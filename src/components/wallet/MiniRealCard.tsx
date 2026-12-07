@@ -70,6 +70,19 @@ export const getShortBankBrand = (bankName: string): string => {
   return raw.slice(0, 10).toUpperCase();
 };
 
+const getHexLuminance = (hex: string): number => {
+  const clean = (hex || '').replace('#', '').trim();
+  if (clean.length !== 6 && clean.length !== 3) return 0;
+  const full = clean.length === 3
+    ? clean.split('').map((ch) => ch + ch).join('')
+    : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return 0;
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+};
+
 export const MiniRealCard: React.FC<MiniRealCardProps> = ({
   bankName,
   color1,
@@ -111,6 +124,12 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
 
   const isCash = type === 'CASH' || (lower.includes('cash') && !lower.includes('gcash'));
   const shortBrand = useMemo(() => getShortBankBrand(bankName), [bankName]);
+  const isLightBg = useMemo(() => {
+    if (isGoTyme) return false;
+    return (getHexLuminance(c1) + getHexLuminance(c2)) * 0.5 > 0.62;
+  }, [c1, c2, isGoTyme]);
+  const fgColor = isLightBg ? '#0F172A' : '#FFFFFF';
+  const fgMutedColor = isLightBg ? 'rgba(15,23,42,0.62)' : 'rgba(255,255,255,0.6)';
 
   // Formatted balance text for card face (matching real card display)
   const displayBalanceStr = useMemo(() => {
@@ -262,13 +281,16 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
           </G>
         )}
 
-        {/* ── Maya: Angular Geometric Green Wave ── */}
+        {/* ── Maya: Soft Full-Pink Glossy Accent ── */}
         {isMaya && (
-          <Path
-            d={`M ${width * 0.65} 0 L ${width} 0 L ${width} ${height} L ${width * 0.42} ${height} Z`}
-            fill="#059669"
-            opacity={0.88}
-          />
+          <G>
+            <Path
+              d={`M ${width * 0.58} 0 L ${width} 0 L ${width} ${height} L ${width * 0.38} ${height} Z`}
+              fill="#F472B6"
+              opacity={0.22}
+            />
+            <Circle cx={width * 0.72} cy={height * 0.55} r={height * 0.32} fill="#FFFFFF" opacity={0.14} />
+          </G>
         )}
 
         {/* ── BDO: Golden Horizon Bar ── */}
@@ -332,14 +354,14 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
             <Path
               d={`M ${chipX + chipW + 2.5} ${chipY + chipH * 0.18} A 2.6 2.6 0 0 1 ${chipX + chipW + 2.5} ${chipY + chipH * 0.82}`}
               fill="none"
-              stroke={isGoTyme ? '#00D2C8' : '#FFFFFF'}
+              stroke={isGoTyme ? '#00D2C8' : fgColor}
               strokeWidth={0.55}
               strokeLinecap="round"
             />
             <Path
               d={`M ${chipX + chipW + 4.2} ${chipY + chipH * 0.05} A 4.2 4.2 0 0 1 ${chipX + chipW + 4.2} ${chipY + chipH * 0.95}`}
               fill="none"
-              stroke={isGoTyme ? '#00D2C8' : '#FFFFFF'}
+              stroke={isGoTyme ? '#00D2C8' : fgColor}
               strokeWidth={0.55}
               strokeLinecap="round"
             />
@@ -353,7 +375,7 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
             <SvgText
               x={width * 0.08}
               y={height * 0.22}
-              fill="#FFFFFF"
+              fill={fgColor}
               fontSize={Math.max(4.2, height * 0.105)}
               fontWeight="800"
               letterSpacing={0.3}
@@ -365,7 +387,7 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
             <SvgText
               x={width * 0.08}
               y={height * 0.72}
-              fill="rgba(255,255,255,0.6)"
+              fill={fgMutedColor}
               fontSize={Math.max(3.2, height * 0.075)}
               fontWeight="700"
               letterSpacing={0.4}
@@ -377,7 +399,7 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
             <SvgText
               x={width * 0.08}
               y={height * 0.88}
-              fill="#FFFFFF"
+              fill={fgColor}
               fontSize={Math.max(4.8, height * 0.13)}
               fontWeight="900"
             >
@@ -390,7 +412,7 @@ export const MiniRealCard: React.FC<MiniRealCardProps> = ({
                 x={width - 5}
                 y={height * 0.88}
                 textAnchor="end"
-                fill="#FFFFFF"
+                fill={fgColor}
                 fontSize={Math.max(5.8, height * 0.16)}
                 fontWeight="900"
                 fontStyle="italic"

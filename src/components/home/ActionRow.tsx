@@ -382,18 +382,21 @@ export const ActionRow = () => {
                 borderRadius: 14,
                 padding: 4,
                 marginBottom: 16,
+                gap: 4,
               }}
             >
               <TouchableOpacity
                 style={{
                   flex: 1,
-                  paddingVertical: 9,
+                  minWidth: 0,
+                  paddingVertical: 10,
+                  paddingHorizontal: 8,
                   borderRadius: 11,
                   backgroundColor: debtTab === 'owe' ? (colors.surface || '#FFFFFF') : 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexDirection: 'row',
-                  gap: 6,
+                  gap: 5,
                   shadowColor: '#000',
                   shadowOffset: { width: 0, height: 1 },
                   shadowOpacity: debtTab === 'owe' ? 0.08 : 0,
@@ -406,15 +409,17 @@ export const ActionRow = () => {
                   setShowAddForm(false);
                 }}
               >
-                <TrendingDown size={15} color={debtTab === 'owe' ? '#EF4444' : colors.textMuted} />
+                <TrendingDown size={14} color={debtTab === 'owe' ? '#EF4444' : colors.textMuted} />
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: debtTab === 'owe' ? '700' : '600',
                     color: debtTab === 'owe' ? colors.text : colors.textMuted,
+                    flexShrink: 1,
                   }}
+                  numberOfLines={1}
                 >
-                  I Owe (Utang Ko)
+                  I Owe
                 </Text>
                 {creditCardsWithDebt.length + installments.length + utangTransactions.length > 0 && (
                   <View
@@ -423,6 +428,7 @@ export const ActionRow = () => {
                       paddingHorizontal: 6,
                       paddingVertical: 1,
                       borderRadius: 10,
+                      flexShrink: 0,
                     }}
                   >
                     <Text style={{ fontSize: 11, fontWeight: '700', color: '#EF4444' }}>
@@ -435,13 +441,15 @@ export const ActionRow = () => {
               <TouchableOpacity
                 style={{
                   flex: 1,
-                  paddingVertical: 9,
+                  minWidth: 0,
+                  paddingVertical: 10,
+                  paddingHorizontal: 8,
                   borderRadius: 11,
                   backgroundColor: debtTab === 'lent' ? (colors.surface || '#FFFFFF') : 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexDirection: 'row',
-                  gap: 6,
+                  gap: 5,
                   shadowColor: '#000',
                   shadowOffset: { width: 0, height: 1 },
                   shadowOpacity: debtTab === 'lent' ? 0.08 : 0,
@@ -454,15 +462,17 @@ export const ActionRow = () => {
                   setShowAddForm(false);
                 }}
               >
-                <ArrowDownLeft size={15} color={debtTab === 'lent' ? '#10B981' : colors.textMuted} />
+                <ArrowDownLeft size={14} color={debtTab === 'lent' ? '#10B981' : colors.textMuted} />
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: debtTab === 'lent' ? '700' : '600',
                     color: debtTab === 'lent' ? colors.text : colors.textMuted,
+                    flexShrink: 1,
                   }}
+                  numberOfLines={1}
                 >
-                  Owed to Me (Pautang)
+                  Owed to Me
                 </Text>
                 {lentTransactions.length > 0 && (
                   <View
@@ -471,6 +481,7 @@ export const ActionRow = () => {
                       paddingHorizontal: 6,
                       paddingVertical: 1,
                       borderRadius: 10,
+                      flexShrink: 0,
                     }}
                   >
                     <Text style={{ fontSize: 11, fontWeight: '700', color: '#10B981' }}>
@@ -488,37 +499,74 @@ export const ActionRow = () => {
                   {/* Total Liabilities Banner */}
                   <View
                     style={{
-                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      backgroundColor: 'rgba(239, 68, 68, 0.07)',
                       borderColor: 'rgba(239, 68, 68, 0.22)',
                       borderWidth: 1,
                       borderRadius: 18,
                       padding: 16,
                       marginBottom: 16,
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
                     }}
                   >
-                    <View>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#EF4444', letterSpacing: 0.8 }}>
+                    <View style={{ marginBottom: 12 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#EF4444', letterSpacing: 0.8 }}>
                         TOTAL ACTIVE LIABILITIES
                       </Text>
-                      <Text style={{ fontSize: 24, fontWeight: '900', color: colors.text, marginTop: 4 }}>
+                      <Text
+                        style={{ fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 3 }}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
                         {formatCurrency(totalLiabilities)}
                       </Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                        Credit Debt: {formatCurrency(creditDebt)}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
-                        Installments: {formatCurrency(totalInstallmentRemaining)}
-                      </Text>
-                      {totalUtang > 0 && (
-                        <Text style={{ fontSize: 12, color: '#EF4444', marginTop: 2, fontWeight: '700' }}>
-                          Personal Utang: {formatCurrency(totalUtang)}
+
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        borderTopWidth: 1,
+                        borderTopColor: 'rgba(239, 68, 68, 0.14)',
+                        paddingTop: 10,
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textMuted }} numberOfLines={1}>
+                          Credit Debt
                         </Text>
-                      )}
+                        <Text
+                          style={{ fontSize: 12.5, fontWeight: '700', color: colors.text, marginTop: 2 }}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {formatCurrency(creditDebt)}
+                        </Text>
+                      </View>
+                      <View style={{ width: 1, backgroundColor: 'rgba(239, 68, 68, 0.14)' }} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textMuted }} numberOfLines={1}>
+                          Installments
+                        </Text>
+                        <Text
+                          style={{ fontSize: 12.5, fontWeight: '700', color: colors.text, marginTop: 2 }}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {formatCurrency(totalInstallmentRemaining)}
+                        </Text>
+                      </View>
+                      <View style={{ width: 1, backgroundColor: 'rgba(239, 68, 68, 0.14)' }} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '600', color: '#EF4444' }} numberOfLines={1}>
+                          Personal Utang
+                        </Text>
+                        <Text
+                          style={{ fontSize: 12.5, fontWeight: '800', color: '#EF4444', marginTop: 2 }}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {formatCurrency(totalUtang)}
+                        </Text>
+                      </View>
                     </View>
                   </View>
 
@@ -659,19 +707,23 @@ export const ActionRow = () => {
                       alignItems: 'center',
                     }}
                   >
-                    <View>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#10B981', letterSpacing: 0.8 }}>
+                    <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#10B981', letterSpacing: 0.8 }} numberOfLines={1}>
                         TOTAL TO COLLECT (PAUTANG)
                       </Text>
-                      <Text style={{ fontSize: 24, fontWeight: '900', color: colors.text, marginTop: 4 }}>
+                      <Text
+                        style={{ fontSize: 24, fontWeight: '900', color: colors.text, marginTop: 4 }}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
                         {formatCurrency(totalLent)}
                       </Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+                      <Text style={{ fontSize: 12, color: colors.textMuted }} numberOfLines={1}>
                         {lentTransactions.length} {lentTransactions.length === 1 ? 'person owes you' : 'people owe you'}
                       </Text>
-                      <Text style={{ fontSize: 11, color: '#10B981', marginTop: 2, fontWeight: '700' }}>
+                      <Text style={{ fontSize: 11, color: '#10B981', marginTop: 2, fontWeight: '700' }} numberOfLines={1}>
                         Tap Collect when paid
                       </Text>
                     </View>

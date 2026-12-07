@@ -1,5 +1,5 @@
 import { DeviceEventEmitter } from 'react-native';
-import { format, isToday } from 'date-fns';
+import { format, isToday, addDays, addWeeks, addMonths } from 'date-fns';
 import { getDb } from '../../database/sqlite';
 import { uuidv4 } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/formatters';
@@ -1080,7 +1080,7 @@ export const processAIIntent = async (
     lower.includes('installment') ||
     lower.includes('hulugan') ||
     lower.includes('monthly') ||
-    /\b(debt|utang|loan|pautang|hiram|borrow|borrowed|owe|owed|owes|lent|pinautang|nagpautang)\b/i.test(lower) ||
+    /\b(debt|utang|loan|pautang|hiram|borrow|borrowed|owe|owed|owes|lent|pinautang|nagpautang|receivable|recievable|receivables|recievables|collectible|collectibles|payable|payables)\b/i.test(lower) ||
     hasExpenseVerbForAccountCheck ||
     isQuestionOrTutorial;
 
@@ -1486,13 +1486,14 @@ export const processAIIntent = async (
     }
   }
 
-  // ── 3.5. DEBT / UTANG / LIABILITIES / LENT (PAUTANG) INTENT ──────
+  // ── 3.5. DEBT / UTANG / LIABILITIES / LENT (PAUTANG) / RECEIVABLE INTENT ──────
   // Matches:
   // "add debt to cham 1500", "utang kay cham 1500", "cham owes me 500", "pautang kay cham 500",
-  // "may utang sa akin si cham 500", "people who owe me 500", "pinautang ko si cham 500"
+  // "may utang sa akin si cham 500", "people who owe me 500", "pinautang ko si cham 500",
+  // "add a cash receivable 10000 after 30 days", "add a cash recievable 10000 after 30 days"
   const isDebtIntent =
     !isQuestionOrTutorial &&
-    (/\b(?:debt|utang|loan|pautang|hiram|borrow|borrowed|owe|owed|owes|lent|pinautang|nagpautang)\b/i.test(lower) ||
+    (/\b(?:debt|utang|loan|pautang|hiram|borrow|borrowed|owe|owed|owes|lent|pinautang|nagpautang|receivable|recievable|receivables|recievables|collectible|collectibles|payable|payables)\b/i.test(lower) ||
       lower.includes('add debt') ||
       lower.includes('add utang') ||
       lower.includes('may utang') ||
@@ -1507,7 +1508,45 @@ export const processAIIntent = async (
       lower.includes('pinautang'));
 
   if (isDebtIntent) {
-    const numMatches = text.match(/(?:[p₱]\s*)?\b\d+(?:,\d{3})*(?:\.\d{1,2})?(?:k)?\b/gi);
+    // 1. Parse optional due-date / schedule phrase first (e.g., "after 30 days", "in 2 weeks", "after 1 month")
+    let dueDateLabel = '';
+    let dueDurationLabel = '';
+    let textWithoutDuration = text;
+    const nowDate = new Date();
+
+    const durationMatch = text.match(
+      /\b(?:after|in|due\s+in|within|pagkatapos\s+ng|sa\s+loob\s+ng)?\s*(\d+)\s*(days?|araw|weeks?|linggo|months?|buwan)\b/i
+    );
+    if (durationMatch) {
+      const qty = parseInt(durationMatch[1], 10);
+      const unit = durationMatch[2].toLowerCase();
+      if (!isNaN(qty) && qty > 0) {
+        let computedDue = nowDate;
+        if (unit.startsWith('day') || unit === 'araw') {
+          computedDue = addDays(nowDate, qty);
+          dueDurationLabel = `${qty} ${qty === 1 ? 'day' : 'days'}`;
+        } else if (unit.startsWith('week') || unit === 'linggo') {
+          computedDue = addWeeks(nowDate, qty);
+          dueDurationLabel = `${qty} ${qty === 1 ? 'week' : 'weeks'}`;
+        } else if (unit.startsWith('month') || unit === 'buwan') {
+          computedDue = addMonths(nowDate, qty);
+          dueDurationLabel = `${qty} ${qty === 1 ? 'month' : 'months'}`;
+        }
+        dueDateLabel = format(computedDue, 'MMM d, yyyy');
+        textWithoutDuration = text.replace(durationMatch[0], ' ');
+      }
+    } else if (/\b(tomorrow|bukas)\b/i.test(lower)) {
+      dueDateLabel = format(addDays(nowDate, 1), 'MMM d, yyyy');
+      dueDurationLabel = '1 day';
+    } else if (/\b(next\s+week|susunod\s+na\s+linggo)\b/i.test(lower)) {
+      dueDateLabel = format(addWeeks(nowDate, 1), 'MMM d, yyyy');
+      dueDurationLabel = '1 week';
+    } else if (/\b(next\s+month|susunod\s+na\s+buwan)\b/i.test(lower)) {
+      dueDateLabel = format(addMonths(nowDate, 1), 'MMM d, yyyy');
+      dueDurationLabel = '1 month';
+    }
+
+    const numMatches = textWithoutDuration.match(/(?:[p₱]\s*)?\b\d+(?:,\d{3})*(?:\.\d{1,2})?(?:k)?\b/gi);
     if (numMatches && numMatches.length > 0) {
       let amount = 0;
       for (const m of numMatches) {
@@ -1522,60 +1561,65 @@ export const processAIIntent = async (
       }
 
       if (amount > 0) {
-        // Detect if user is saying "I owe" vs "they owe me"
+        const isReceivable = /\b(?:receivable|recievable|receivables|recievables|collectible|collectibles)\b/i.test(lower);
+
+        // Detect if user is saying "I owe" vs "they owe me / receivable"
         const isIOwe =
-          lower.includes('i owe') ||
-          lower.includes('i owed') ||
-          lower.includes('utang ko') ||
-          lower.includes('may utang ako') ||
-          lower.includes('umutang ako') ||
-          lower.includes('nagkautang ako') ||
-          lower.includes('borrowed from');
+          !isReceivable &&
+          (lower.includes('i owe') ||
+            lower.includes('i owed') ||
+            lower.includes('utang ko') ||
+            lower.includes('may utang ako') ||
+            lower.includes('umutang ako') ||
+            lower.includes('nagkautang ako') ||
+            lower.includes('borrowed from') ||
+            lower.includes('payable'));
 
         const isLent =
-          !isIOwe &&
-          (lower.includes('pautang') ||
-            lower.includes('nagpautang') ||
-            lower.includes('pinautang') ||
-            lower.includes('lent') ||
-            lower.includes('owes me') ||
-            lower.includes('owe me') ||
-            lower.includes('own me') ||
-            lower.includes('utang sa akin') ||
-            lower.includes('utang sakin') ||
-            lower.includes('utang sa kin') ||
-            lower.includes('utang to me') ||
-            (lower.includes('to me') && lower.includes('utang')));
+          isReceivable ||
+          (!isIOwe &&
+            (lower.includes('pautang') ||
+              lower.includes('nagpautang') ||
+              lower.includes('pinautang') ||
+              lower.includes('lent') ||
+              lower.includes('owes me') ||
+              lower.includes('owe me') ||
+              lower.includes('own me') ||
+              lower.includes('utang sa akin') ||
+              lower.includes('utang sakin') ||
+              lower.includes('utang sa kin') ||
+              lower.includes('utang to me') ||
+              (lower.includes('to me') && lower.includes('utang'))));
 
         // Extract counterparty / person name
         let person = '';
         // Pattern 1: "add 300 gino i owe" or "300 gino i owe"
-        const amtPersonMatch = text.match(/(?:add\s+)?(?:\d+(?:,\d{3})*(?:\.\d+)?(?:k)?)\s+([a-zA-Z0-9_\-]+)\s+(?:i\s+owe|who\s+i\s+owe|that\s+i\s+owe)/i);
+        const amtPersonMatch = textWithoutDuration.match(/(?:add\s+)?(?:\d+(?:,\d{3})*(?:\.\d+)?(?:k)?)\s+([a-zA-Z0-9_\-]+)\s+(?:i\s+owe|who\s+i\s+owe|that\s+i\s+owe)/i);
         if (amtPersonMatch) {
           person = amtPersonMatch[1].trim();
         } else {
           // Pattern 2: "gino 300 i owe" or "gino i owe 300"
-          const personAmtMatch = text.match(/\b([a-zA-Z0-9_\-]+)\s+(?:(?:\d+(?:,\d{3})*(?:\.\d+)?(?:k)?)\s+)?(?:i\s+owe|that\s+i\s+owe)/i);
+          const personAmtMatch = textWithoutDuration.match(/\b([a-zA-Z0-9_\-]+)\s+(?:(?:\d+(?:,\d{3})*(?:\.\d+)?(?:k)?)\s+)?(?:i\s+owe|that\s+i\s+owe)/i);
           if (personAmtMatch && !/^(?:add|i|owe|money|debt|utang)$/i.test(personAmtMatch[1])) {
             person = personAmtMatch[1].trim();
           } else {
             // Pattern 3: "i owe gino 300" or "owe money to gino 300"
-            const iOweMatch = text.match(/\b(?:i\s+owe|owe)\s+(?:money\s+(?:to|on)\s+)?([a-zA-Z0-9_\-]+)\s+(?:\d+)/i);
+            const iOweMatch = textWithoutDuration.match(/\b(?:i\s+owe|owe)\s+(?:money\s+(?:to|on)\s+)?([a-zA-Z0-9_\-]+)\s+(?:\d+)/i);
             if (iOweMatch) {
               person = iOweMatch[1].trim();
             } else {
               // Pattern 4: "Cham owes me", "Cham owe me", "Cham has an utang"
-              const subjectMatch = text.match(/\b([a-zA-Z0-9_\-]+)\s+(?:owes?\s+me|own\s+me|has\s+(?:an\s+)?utang)/i);
+              const subjectMatch = textWithoutDuration.match(/\b([a-zA-Z0-9_\-]+)\s+(?:owes?\s+me|own\s+me|has\s+(?:an\s+)?utang)/i);
               if (subjectMatch) {
                 person = subjectMatch[1].trim();
               } else {
                 // Pattern 5: "to Cham", "kay Cham", "kina Cham", "from Cham", "galing kay Cham"
-                const targetMatch = text.match(/(?:to|kay|kina|from|galing\s+kay|galing\s+sa)\s+([a-zA-Z0-9_\-]+)/i);
+                const targetMatch = textWithoutDuration.match(/(?:to|kay|kina|from|galing\s+kay|galing\s+sa)\s+([a-zA-Z0-9_\-]+)/i);
                 if (targetMatch) {
                   person = targetMatch[1].trim();
                 } else {
                   // Pattern 6: "pinautang si Cham", "pautang kay Cham"
-                  const lentMatch = text.match(/(?:pinautang|nagpautang|pautang)\s+(?:si|ni)?\s*([a-zA-Z0-9_\-]+)/i);
+                  const lentMatch = textWithoutDuration.match(/(?:pinautang|nagpautang|pautang)\s+(?:si|ni)?\s*([a-zA-Z0-9_\-]+)/i);
                   if (lentMatch) {
                     person = lentMatch[1].trim();
                   }
@@ -1590,12 +1634,16 @@ export const processAIIntent = async (
           'add', 'i', 'owe', 'owed', 'a', 'an', 'the', 'money', 'on', 'to', 'him', 'her', 'them',
           'me', 'from', 'my', 'debt', 'utang', 'loan', 'pautang', 'cash', 'gcash', 'maya',
           'bpi', 'gotyme', 'kay', 'si', 'ni', 'sa', 'akin', 'sakin', 'ko', 'mo', 'na', 'ng', 'din', 'rin', 'please',
-          'ako', 'ikaw', 'ka', 'siya', 'kami', 'tayo', 'kayo', 'sila', 'namin', 'natin', 'ninyo', 'nila', 'other', 'people', 'human', 'card', 'bank', 'account'
+          'ako', 'ikaw', 'ka', 'siya', 'kami', 'tayo', 'kayo', 'sila', 'namin', 'natin', 'ninyo', 'nila',
+          'other', 'people', 'human', 'card', 'bank', 'account',
+          'receivable', 'recievable', 'receivables', 'recievables', 'collectible', 'collectibles', 'payable', 'payables',
+          'after', 'in', 'within', 'due', 'day', 'days', 'week', 'weeks', 'month', 'months',
+          'araw', 'linggo', 'buwan', 'next', 'tomorrow', 'bukas', 'pagkatapos', 'loob', 'susunod', 'new', 'create'
         ]);
 
         if (stopWords.has(person.toLowerCase()) || !person) {
           // Token fallback: find the remaining non-stopword token
-          const tokens = text.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(w => w && isNaN(Number(w)));
+          const tokens = textWithoutDuration.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(w => w && isNaN(Number(w)));
           const candidate = tokens.find(t => !stopWords.has(t.toLowerCase()));
           if (candidate) {
             person = candidate;
@@ -1605,26 +1653,35 @@ export const processAIIntent = async (
         }
 
         const formattedPerson = person ? person.charAt(0).toUpperCase() + person.slice(1) : '';
+        const dueSuffix = dueDateLabel ? ` (Due ${dueDateLabel})` : '';
 
         const categoryId = isLent ? 'Lent' : 'Debt';
-        const note = isLent
-          ? (formattedPerson ? `${formattedPerson} owes me` : 'Pautang (Owed to Me)')
-          : (formattedPerson ? `Debt to ${formattedPerson}` : 'Utang / Debt');
+        const note = isReceivable
+          ? (formattedPerson
+              ? `Cash Receivable - ${formattedPerson}${dueSuffix}`
+              : `Cash Receivable${dueSuffix}`)
+          : isLent
+            ? (formattedPerson ? `${formattedPerson} owes me${dueSuffix}` : `Pautang (Owed to Me)${dueSuffix}`)
+            : (formattedPerson ? `Debt to ${formattedPerson}${dueSuffix}` : `Utang / Debt${dueSuffix}`);
 
-        // Check if user explicitly mentioned a bank / payment method they lent from or borrowed from
-        let bankName = isLent ? 'Personal Receivable' : 'Personal Debt';
-        const sortedAliases = Object.keys(BANK_ALIASES).sort((a, b) => b.length - a.length);
-        for (const alias of sortedAliases) {
-          if (alias === 'cash') {
-            if (/\bcash\b/i.test(lower) && !/\bgcash\b/i.test(lower)) {
-              bankName = 'Physical Cash';
-              break;
-            }
-          } else {
-            const escaped = alias.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-            if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
-              bankName = normalizeBankName(alias);
-              break;
+        // Only link/deduct from a funded card if user explicitly paid/lent via a card (e.g. "gamit GCash", "via BPI")
+        // Do NOT deduct from Physical Cash when user simply writes "cash receivable 10000"
+        let bankName = isReceivable ? 'Cash Receivable' : (isLent ? 'Personal Receivable' : 'Personal Debt');
+        const usedExplicitPaymentMethod = /\b(?:gamit|using|via|thru|through|from)\b/i.test(lower);
+        if (!isReceivable || usedExplicitPaymentMethod) {
+          const sortedAliases = Object.keys(BANK_ALIASES).sort((a, b) => b.length - a.length);
+          for (const alias of sortedAliases) {
+            if (alias === 'cash') {
+              if (!isReceivable && /\bcash\b/i.test(lower) && !/\bgcash\b/i.test(lower)) {
+                bankName = 'Physical Cash';
+                break;
+              }
+            } else {
+              const escaped = alias.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+              if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+                bankName = normalizeBankName(alias);
+                break;
+              }
             }
           }
         }
@@ -1637,20 +1694,33 @@ export const processAIIntent = async (
             [id, amount, now, categoryId, 'expense', note, bankName]
           );
 
-          // Only deduct balance if user explicitly mentioned a funded card/wallet (e.g. "pinautang ko gamit GCash")
-          if (bankName !== 'Personal Debt' && bankName !== 'Personal Receivable') {
+          // Only deduct balance if user explicitly lent from a funded card/wallet (never deduct for future Cash Receivable)
+          if (
+            !isReceivable &&
+            bankName !== 'Personal Debt' &&
+            bankName !== 'Personal Receivable' &&
+            bankName !== 'Cash Receivable'
+          ) {
             await db.execute('UPDATE cards SET balance = balance - ? WHERE LOWER(bankName) = LOWER(?)', [amount, bankName]);
           }
 
           DeviceEventEmitter.emit('transactions_updated');
+          DeviceEventEmitter.emit('cards_updated');
 
-          const replyMsg = isLent
+          const dueInfoEn = dueDateLabel ? `\n• Expected Due Date: **${dueDateLabel}** (after ${dueDurationLabel})` : '';
+          const dueInfoTl = dueDateLabel ? `\n• Inaasahang Petsa: **${dueDateLabel}** (pagkatapos ng ${dueDurationLabel})` : '';
+
+          const replyMsg = isReceivable
             ? (tagalog
-                ? `📋 Naitala ang pautang: **${note}** (**${formatCurrency(amount)}**). Makikita mo ito sa iyong **Debt & Payoff Tracker** sa ilalim ng **"Owed to Me (Pautang)"**!`
-                : `📋 Recorded receivable: **${note}** (**${formatCurrency(amount)}**). Added to your **Debt & Payoff Tracker** under **"Owed to Me (Pautang)"**!`)
-            : (tagalog
-                ? `📋 Naitala ang utang: **${note}** (**${formatCurrency(amount)}**). Naidagdag na ito sa iyong **Debt & Payoff Tracker** sa **"I Owe (Utang Ko)"**!`
-                : `📋 Recorded debt: **${note}** (**${formatCurrency(amount)}**). Added to your **Debt & Payoff Tracker** under **"I Owe (Utang Ko)"**!`);
+                ? `📋 Na-record na ang **${note}** (**${formatCurrency(amount)}**)!${dueInfoTl}\n\nMakikita mo ito agad sa **Debt & Payoff Tracker** → **Owed to Me** at pwede mong i-tap ang **Collect** kapag natanggap mo na!`
+                : `📋 Recorded **${note}** (**${formatCurrency(amount)}**)!${dueInfoEn}\n\nAdded in real time to your **Debt & Payoff Tracker** → **Owed to Me**. Tap **Collect** once received!`)
+            : isLent
+              ? (tagalog
+                  ? `📋 Naitala ang pautang: **${note}** (**${formatCurrency(amount)}**).${dueInfoTl} Makikita mo ito sa iyong **Debt & Payoff Tracker** sa ilalim ng **Owed to Me**!`
+                  : `📋 Recorded receivable: **${note}** (**${formatCurrency(amount)}**).${dueInfoEn} Added to your **Debt & Payoff Tracker** under **Owed to Me**!`)
+              : (tagalog
+                  ? `📋 Naitala ang utang: **${note}** (**${formatCurrency(amount)}**).${dueInfoTl} Naidagdag na ito sa iyong **Debt & Payoff Tracker** sa **I Owe**!`
+                  : `📋 Recorded debt: **${note}** (**${formatCurrency(amount)}**).${dueInfoEn} Added to your **Debt & Payoff Tracker** under **I Owe**!`);
 
           return {
             executed: true,
