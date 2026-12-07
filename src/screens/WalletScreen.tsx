@@ -121,24 +121,13 @@ export const WalletScreen = () => {
   const translateYAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    setIsSwitchingView(true);
     fadeAnim.setValue(0.92);
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 180,
+      duration: 160,
       useNativeDriver: true,
     }).start();
-    const timer = setTimeout(() => setIsSwitchingView(false), 260);
-    return () => clearTimeout(timer);
   }, [viewMode, filterCategory]);
-
-  useFocusEffect(
-    useCallback(() => {
-      setIsSwitchingView(true);
-      const timer = setTimeout(() => setIsSwitchingView(false), 280);
-      return () => clearTimeout(timer);
-    }, [])
-  );
 
   useEffect(() => {
     const sub = require('react-native').DeviceEventEmitter.addListener('open_add_card_modal', () => {

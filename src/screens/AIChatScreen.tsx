@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   TextInput,
@@ -8,8 +8,11 @@ import {
   ScrollView,
   Text,
   TouchableOpacity,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import Animated, {
   Easing,
   runOnJS,
@@ -25,10 +28,25 @@ import * as Haptics from 'expo-haptics';
 import { useTheme } from '../hooks/useTheme';
 import { useRAGChat } from '../hooks/useRAGChat';
 import { useCards } from '../hooks/useCards';
+import { useGoals } from '../hooks/useGoals';
+import { useInstallments } from '../hooks/useInstallments';
 import { ChatBubble } from '../components/ai/ChatBubble';
 import { StreamingText } from '../components/ai/StreamingText';
 import { GekoWalker } from '../components/intro/GekoWalker';
-import { Send, Target, BarChart3, CreditCard, Utensils, Calendar, Trash2, Mic, MicOff } from 'lucide-react-native';
+import {
+  Send,
+  Target,
+  BarChart3,
+  CreditCard,
+  Utensils,
+  Calendar,
+  Trash2,
+  Mic,
+  MicOff,
+  HelpCircle,
+  X,
+  ChevronRight,
+} from 'lucide-react-native';
 import { loadModel } from '../services/ai/engine/llamaService';
 import { getModelPath } from '../utils/fileSystem';
 import { useSpeechToText } from '../hooks/useSpeechToText';
@@ -39,6 +57,60 @@ const PROMPT_CHIPS = [
   { icon: CreditCard, title: 'Check my card & wallet balances', query: 'Show all my bank card balances', color: '#EAB308' },
   { icon: Utensils, title: 'Can I afford dinner tonight?', query: 'Can I afford dinner tonight?', color: '#F97316' },
   { icon: Calendar, title: 'When is my salary cutoff?', query: 'When is my salary cutoff?', color: '#EC4899' },
+];
+
+type HelpExample = {
+  prompt: string;
+  hint: string;
+  autoSend?: boolean;
+};
+
+type HelpSection = {
+  title: string;
+  examples: HelpExample[];
+};
+
+const GEKO_HELP_SECTIONS: HelpSection[] = [
+  {
+    title: 'CARDS & WALLETS',
+    examples: [
+      { prompt: 'Add new card GoTyme 2000', hint: 'Create a card with starting balance' },
+      { prompt: 'Add 500 to GCash', hint: 'Top up an existing card or wallet' },
+      { prompt: 'Show all my bank card balances', hint: 'View all cards and total balance', autoSend: true },
+    ],
+  },
+  {
+    title: 'EXPENSES (ENGLISH / TAGLISH)',
+    examples: [
+      { prompt: 'Bumili ako ng Jollibee gamit GCash 200', hint: 'Log expense and deduct from GCash' },
+      { prompt: 'Coffee 150 sa Maya', hint: 'Quick Taglish expense entry' },
+      { prompt: 'Bought groceries 1200 cash', hint: 'Deduct from Cash Wallet' },
+    ],
+  },
+  {
+    title: 'UTANG & RECEIVABLES',
+    examples: [
+      { prompt: 'Add 300 Gino I owe him', hint: 'Add to I Owe (Utang Ko)' },
+      { prompt: 'Cham owes me 500', hint: 'Add to Owed to Me (Pautang)' },
+      { prompt: 'Add a cash receivable 10000 after 30 days', hint: 'Schedule receivable with due date' },
+      { prompt: 'Cham paid me 500', hint: 'Mark a pautang as settled' },
+    ],
+  },
+  {
+    title: 'SPENDING & INSIGHTS',
+    examples: [
+      { prompt: 'Magastos ba ako Geko?', hint: 'Quick spending habit check', autoSend: true },
+      { prompt: 'Analyze my spending this week', hint: 'Weekly breakdown and top categories', autoSend: true },
+      { prompt: 'Can I afford dinner tonight?', hint: 'Check safe daily budget', autoSend: true },
+    ],
+  },
+  {
+    title: 'GOALS & PAYDAY',
+    examples: [
+      { prompt: 'Add a goal Car 350000 savings 5000', hint: 'Create a tracked savings goal' },
+      { prompt: 'When is my salary cutoff?', hint: 'Check next payday schedule', autoSend: true },
+    ],
+  },
 ];
 
 type PeekEdge = 'right' | 'left' | 'top';
@@ -154,18 +226,39 @@ const ChatEdgePeeker: React.FC<{ isBusy: boolean }> = ({ isBusy }) => {
   );
 };
 
+const INITIAL_VISIBLE_MESSAGES = 3;
+
 export const AIChatScreen = () => {
+  const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { cards: userCards, refresh: refreshCards } = useCards();
+  const { goals: userGoals } = useGoals();
+  const { installments: userInstallments } = useInstallments();
   const [input, setInput] = useState('');
   const [inputHeight, setInputHeight] = useState(48);
+  const [helpVisible, setHelpVisible] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const { messages, isGenerating, currentStream, sendMessage, clearHistory, deleteMessage } = useRAGChat({
     onActionExecuted: async () => {
       await refreshCards();
     },
   });
   const scrollViewRef = useRef<ScrollView>(null);
+
+  // Reset to latest 3 messages every time the user opens Chat Geko tab so switching tabs is instant with zero lag
+  useFocusEffect(
+    useCallback(() => {
+      setVisibleCount(INITIAL_VISIBLE_MESSAGES);
+    }, [])
+  );
+
+  const visibleMessages = useMemo(() => {
+    if (messages.length <= visibleCount) return messages;
+    return messages.slice(-visibleCount);
+  }, [messages, visibleCount]);
+
+  const hiddenCount = Math.max(0, messages.length - visibleMessages.length);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -223,6 +316,16 @@ export const AIChatScreen = () => {
       sendMessage(text.trim());
       setInput('');
       setInputHeight(48);
+    }
+  };
+
+  const handleSelectHelpExample = (example: HelpExample) => {
+    Haptics.selectionAsync();
+    setHelpVisible(false);
+    if (example.autoSend) {
+      handleSend(example.prompt);
+    } else {
+      setInput(example.prompt);
     }
   };
 
@@ -290,16 +393,44 @@ export const AIChatScreen = () => {
             </View>
           )}
 
-          {messages.map((msg) => (
-            <ChatBubble key={msg.id} message={msg} userCards={userCards} onDelete={deleteMessage} />
+          {hiddenCount > 0 && (
+            <TouchableOpacity
+              style={[
+                styles.loadOlderPill,
+                {
+                  backgroundColor: colors.surfaceHighlight,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+                setVisibleCount((prev) => prev + 3);
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.loadOlderText, { color: colors.textMuted }]}>
+                Load earlier messages ({hiddenCount} more)
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {visibleMessages.map((msg) => (
+            <ChatBubble
+              key={msg.id}
+              message={msg}
+              userCards={userCards}
+              userGoals={userGoals}
+              userInstallments={userInstallments}
+              onDelete={deleteMessage}
+            />
           ))}
           {isGenerating && currentStream !== '' && (
             <StreamingText text={currentStream} isGenerating={isGenerating} />
           )}
         </ScrollView>
 
-        {/* Transparent-Background Full-Body Peeking & Climbing Geko (Right -> Left -> Top!) */}
-        <ChatEdgePeeker isBusy={isGenerating || isListening} />
+        {/* Transparent-Background Full-Body Peeking & Climbing Geko (only animates while AI tab is focused) */}
+        {isFocused && <ChatEdgePeeker isBusy={isGenerating || isListening} />}
       </View>
 
       {isListening && (
@@ -312,6 +443,21 @@ export const AIChatScreen = () => {
       )}
 
       <View style={[styles.inputContainer, { paddingBottom: 12, borderTopColor: colors.border, backgroundColor: colors.background }]}>
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            setHelpVisible(true);
+          }}
+          style={[
+            styles.helpButton,
+            { backgroundColor: colors.surfaceHighlight }
+          ]}
+          activeOpacity={0.7}
+          accessibilityLabel="Geko AI Help Guide"
+        >
+          <HelpCircle color={colors.primary} size={20} />
+        </TouchableOpacity>
+
         <TouchableOpacity
           onPress={toggleListening}
           style={[
@@ -368,6 +514,116 @@ export const AIChatScreen = () => {
           <Send color={colors.background} size={20} />
         </TouchableOpacity>
       </View>
+
+      {/* Interactive Geko AI Help & Command Suggestions Sheet */}
+      <Modal
+        visible={helpVisible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setHelpVisible(false)}
+      >
+        <View style={styles.helpBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setHelpVisible(false)} />
+          <View
+            style={[
+              styles.helpSheet,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+              },
+            ]}
+          >
+            <View style={[styles.helpHandle, { backgroundColor: colors.border }]} />
+
+            <View style={[styles.helpHeader, { borderBottomColor: colors.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.helpTitle, { color: colors.text }]}>How to Use Geko</Text>
+                <Text style={[styles.helpSubtitle, { color: colors.textMuted }]}>
+                  Tap any example to fill or ask right away
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setHelpVisible(false)}
+                style={[styles.helpCloseBtn, { backgroundColor: colors.surfaceHighlight }]}
+                activeOpacity={0.7}
+              >
+                <X size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.helpScroll}
+              contentContainerStyle={styles.helpScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {GEKO_HELP_SECTIONS.map((section) => (
+                <View key={section.title} style={styles.helpSection}>
+                  <Text style={[styles.helpSectionTitle, { color: colors.textMuted }]}>
+                    {section.title}
+                  </Text>
+
+                  <View
+                    style={[
+                      styles.helpGroupCard,
+                      {
+                        backgroundColor: colors.surfaceHighlight,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    {section.examples.map((ex, idx) => {
+                      const isLast = idx === section.examples.length - 1;
+                      return (
+                        <TouchableOpacity
+                          key={ex.prompt}
+                          activeOpacity={0.65}
+                          onPress={() => handleSelectHelpExample(ex)}
+                          style={[
+                            styles.helpRow,
+                            !isLast && {
+                              borderBottomWidth: StyleSheet.hairlineWidth,
+                              borderBottomColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <View style={styles.helpExampleTextWrap}>
+                            <Text style={[styles.helpExamplePrompt, { color: colors.text }]}>
+                              {ex.prompt}
+                            </Text>
+                            <Text style={[styles.helpExampleHint, { color: colors.textMuted }]}>
+                              {ex.hint}
+                            </Text>
+                          </View>
+                          <View style={styles.helpRowRight}>
+                            <Text
+                              style={[
+                                styles.helpRowActionText,
+                                { color: ex.autoSend ? colors.primary : colors.textMuted },
+                              ]}
+                            >
+                              {ex.autoSend ? 'Ask' : 'Use'}
+                            </Text>
+                            <ChevronRight
+                              size={15}
+                              color={ex.autoSend ? colors.primary : colors.textMuted}
+                            />
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+
+              <Text style={[styles.helpFooterNote, { color: colors.textMuted }]}>
+                Works in English, Tagalog, or Taglish — by typing or using the mic button.
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };
@@ -398,6 +654,18 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  loadOlderPill: {
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  loadOlderText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   headerPatrolTrack: {
     flex: 1,
@@ -470,7 +738,7 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 12,
     borderTopWidth: 1,
@@ -479,23 +747,32 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     borderRadius: 24,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingTop: Platform.OS === 'ios' ? 12 : 11,
     paddingBottom: Platform.OS === 'ios' ? 12 : 11,
     fontSize: 15.5,
     lineHeight: 20,
-    marginRight: 10,
+    marginRight: 8,
     minHeight: 48,
     maxHeight: 105,
   },
-  micButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  helpButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
-    marginBottom: 1,
+    marginRight: 8,
+    marginBottom: 2,
+  },
+  micButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    marginBottom: 2,
   },
   listeningBanner: {
     flexDirection: 'row',
@@ -539,5 +816,109 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  helpBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  helpSheet: {
+    maxHeight: '82%',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 1,
+    overflow: 'hidden',
+  },
+  helpHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  helpHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  helpTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  helpSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  helpCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpScroll: {
+    flexGrow: 0,
+  },
+  helpScrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 14,
+    gap: 18,
+  },
+  helpSection: {
+    gap: 7,
+  },
+  helpSectionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    paddingHorizontal: 4,
+  },
+  helpGroupCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  helpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  helpExampleTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  helpExamplePrompt: {
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  helpExampleHint: {
+    fontSize: 12,
+  },
+  helpRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  helpRowActionText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  helpFooterNote: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 17,
+    paddingHorizontal: 8,
+    paddingTop: 2,
   },
 });

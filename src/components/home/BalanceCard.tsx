@@ -34,27 +34,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
   const { cards, isLoading, totalAssets, updateCardBudget, updateCardDetails, resetAllCardBalances } = useCards();
 
   const [selectedBankId, setSelectedBankId] = useState<string>('ALL');
-  const [isFocusLoading, setIsFocusLoading] = useState(false);
-  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const triggerCardSkeleton = useCallback((duration = 280) => {
-    if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
-    setIsFocusLoading(true);
-    focusTimerRef.current = setTimeout(() => {
-      setIsFocusLoading(false);
-    }, duration);
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      triggerCardSkeleton(280);
-      return () => {
-        if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
-      };
-    }, [triggerCardSkeleton])
-  );
-
-  const showSkeleton = isLoading || isFocusLoading;
+  const showSkeleton = isLoading;
 
   // Edit Modal State (Balance & Budget)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);

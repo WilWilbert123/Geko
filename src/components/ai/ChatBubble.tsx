@@ -2,9 +2,9 @@ import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Trash2 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/useTheme';
-import { Card, useCards } from '../../hooks/useCards';
-import { useGoals } from '../../hooks/useGoals';
-import { useInstallments } from '../../hooks/useInstallments';
+import { Card } from '../../hooks/useCards';
+import { Goal } from '../../hooks/useGoals';
+import { Installment } from '../../hooks/useInstallments';
 import { ChatMessage } from '../../types/ai';
 import { extractCardsFromText } from '../../utils/cardExtractor';
 import { extractGoalsFromText } from '../../utils/goalExtractor';
@@ -17,6 +17,8 @@ interface ChatBubbleProps {
   message: ChatMessage;
   onDelete?: (id: string) => void;
   userCards?: Card[];
+  userGoals?: Goal[];
+  userInstallments?: Installment[];
 }
 
 export const renderFormattedChatText = (raw: string) => {
@@ -38,12 +40,14 @@ export const renderFormattedChatText = (raw: string) => {
   });
 };
 
-export const ChatBubble: React.FC<ChatBubbleProps> = ({ message, onDelete, userCards: propCards }) => {
+const ChatBubbleComponent: React.FC<ChatBubbleProps> = ({
+  message,
+  onDelete,
+  userCards = [],
+  userGoals = [],
+  userInstallments = [],
+}) => {
   const { colors } = useTheme();
-  const { cards: hookCards } = useCards();
-  const userCards = propCards && propCards.length > 0 ? propCards : hookCards;
-  const { goals: userGoals } = useGoals();
-  const { installments: userInstallments } = useInstallments();
   const isUser = message.role === 'user';
   const isSystem = message.role === 'system';
 
@@ -117,6 +121,8 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({ message, onDelete, userC
     </View>
   );
 };
+
+export const ChatBubble = React.memo(ChatBubbleComponent);
 
 const styles = StyleSheet.create({
   container: {
