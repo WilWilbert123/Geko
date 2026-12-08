@@ -674,7 +674,7 @@ export const generateStream = async (
           `3. **Pumili ng Preset**: Pumili mula sa 100+ Philippine presets (BPI, Maya, GCash, GoTyme, MariBank, BDO, Seabank, Landbank, atbp.) o mag-type ng sariling pangalan.\n` +
           `4. **Baguhin ang Kulay at Estilo**: Sa ilalim ng 3D card preview, pumili ng paborito mong color style tulad ng *Sapphire Ocean*, *Emerald*, o *Neon Magenta*.\n` +
           `5. **Ilagay ang Starting Balance**: I-type ang kasalukuyang pera sa card.\n` +
-          `6. Pindutin ang **Connect Account**!`
+          `6. Pindutin ang **Save**!`
         : `Adding a new card or account in Geko is fast and seamless! You have **2 easy options**: 💳✨\n\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `**Method 1: Direct in Geko AI Chat (Instant & Hands-Free)**\n` +
@@ -691,7 +691,7 @@ export const generateStream = async (
           `3. **Select a Preset**: Choose from 100+ Philippine presets (BPI, GCash, Maya, GoTyme, MariBank, BDO, Seabank, Landbank, etc.) or enter a custom card name.\n` +
           `4. **Customize Color & Style**: Right beneath the interactive 3D preview, tap any style preset (*Sapphire Ocean*, *Emerald*, *Neon Magenta*, etc.) or choose custom gradient swatches.\n` +
           `5. **Set Starting Balance**: Enter the current account balance.\n` +
-          `6. Tap **Connect Account** to finish!`;
+          `6. Tap **Save** to finish!`;
     } else if (isGeneralAppTutorial) {
       fullResponse = isTagalog
         ? `Maligayang pagdating sa **Geko**! 🦎 Narito ang mabilisang gabay sa mga pangunahing feature ng app:\n\n` +
