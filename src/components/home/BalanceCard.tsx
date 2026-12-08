@@ -244,9 +244,9 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
               <Plus size={16} color="#10B981" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.connectHintTitle, { color: colors.text }]}>No cards connected yet</Text>
+              <Text style={[styles.connectHintTitle, { color: colors.text }]}>No cards yet</Text>
               <Text style={[styles.connectHintSub, { color: colors.textMuted }]}>
-                Tap here or open Wallet / Accounts to add your first card or e-wallet
+                Tap to add your first card or wallet
               </Text>
             </View>
           </View>

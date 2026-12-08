@@ -690,25 +690,25 @@ export const WalletScreen = () => {
                 </View>
               </View>
 
-              <Text style={[styles.blankSlateTitle, { color: colors.text }]}>No Cards Connected</Text>
+              <Text style={[styles.blankSlateTitle, { color: colors.text }]}>No Cards Yet</Text>
               <Text style={[styles.blankSlateSubtitle, { color: colors.textMuted }]}>
-                Your wallet is currently blank. Tap below to connect your first bank account, e-wallet, or credit card with realistic 3D textures.
+                Add your first bank, e-wallet, or card to get started.
               </Text>
 
-              {/* Primary Connect Button */}
+              {/* Primary Add Button */}
               <TouchableOpacity
                 style={[styles.blankSlateCta, { backgroundColor: colors.primary }]}
                 onPress={() => handleOpenAddWithPreset()}
                 activeOpacity={0.85}
               >
                 <Plus size={18} color="#FFFFFF" strokeWidth={2.5} />
-                <Text style={styles.blankSlateCtaText}>Connect Your First Card</Text>
+                <Text style={styles.blankSlateCtaText}>Add Card</Text>
               </TouchableOpacity>
 
               {/* Quick Pick Presets */}
               <View style={styles.quickPickSection}>
                 <Text style={[styles.quickPickHeader, { color: colors.textMuted }]}>
-                  POPULAR PHILIPPINE CARDS & WALLETS
+                  POPULAR CARDS & WALLETS
                 </Text>
                 <View style={styles.quickPickChipsWrap}>
                   {POPULAR_QUICK_PRESETS.map((preset, idx) => (
@@ -1434,7 +1434,7 @@ export const WalletScreen = () => {
                   <Search size={16} color={colors.textMuted} />
                   <TextInput
                     style={[styles.presetSearchInput, { color: colors.text }]}
-                    placeholder="Search 100+ cards (e.g. GCash, BPI, GoTyme, Maya)..."
+                    placeholder="Search cards (GCash, BPI, Maya)..."
                     placeholderTextColor={colors.textMuted}
                     value={presetSearch}
                     onChangeText={setPresetSearch}
@@ -1453,21 +1453,21 @@ export const WalletScreen = () => {
                   <View style={styles.presetSectionHeaderRow}>
                     <Text style={[styles.presetSectionHeader, { color: colors.textMuted }]}>
                       {presetCategory === 'CREDIT'
-                        ? `Philippine Credit Cards (${modalPresets.length})`
+                        ? `Credit Cards (${modalPresets.length})`
                         : presetCategory === 'DIGITAL'
                           ? `Digital Banks (${modalPresets.length})`
                           : presetCategory === 'EWALLET'
                             ? `E-Wallets (${modalPresets.length})`
                             : presetCategory === 'PREPAID'
-                              ? `Prepaid & RFID Cards (${modalPresets.length})`
+                              ? `Prepaid & RFID (${modalPresets.length})`
                               : presetCategory === 'MEMBERSHIP'
-                                ? `Loyalty & Memberships (${modalPresets.length})`
+                                ? `Loyalty (${modalPresets.length})`
                                 : presetCategory === 'BANK'
-                                  ? `Universal & Commercial Banks (${modalPresets.length})`
-                                  : `Available Presets (${modalPresets.length})`}
+                                  ? `Banks (${modalPresets.length})`
+                                  : `All Cards (${modalPresets.length})`}
                     </Text>
                     <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>
-                      Tap card to select
+                      Tap to select
                     </Text>
                   </View>
 
@@ -1541,10 +1541,10 @@ export const WalletScreen = () => {
 
               {/* Form Input Fields */}
               <View style={styles.formFieldsBlock}>
-                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>ACCOUNT / CARD NAME</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>ACCOUNT NAME</Text>
                 <TextInput
                   style={[styles.modalInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-                  placeholder="e.g. GCash, BPI Rewards, GoTyme Bank"
+                  placeholder="e.g. GCash, BPI, Maya"
                   placeholderTextColor={colors.textMuted}
                   value={newBankName}
                   onChangeText={(val) => {
@@ -1557,7 +1557,7 @@ export const WalletScreen = () => {
                 />
 
                 <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
-                  {newAccountType === 'CREDIT_CARD' ? 'CURRENT OUTSTANDING DEBT (₱)' : 'STARTING BALANCE (₱)'}
+                  {newAccountType === 'CREDIT_CARD' ? 'CURRENT DEBT (₱)' : 'BALANCE (₱)'}
                 </Text>
                 <View style={[styles.balanceInputBox, { borderColor: colors.border, backgroundColor: colors.background }]}>
                   <Text style={[styles.balanceCurrencyPrefix, { color: colors.primary }]}>₱</Text>
@@ -1612,7 +1612,7 @@ export const WalletScreen = () => {
                   })}
                 </ScrollView>
 
-                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>ACCOUNT TYPE</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>TYPE</Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -1651,13 +1651,13 @@ export const WalletScreen = () => {
                   })}
                 </ScrollView>
 
-                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>PAYMENT NETWORK</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>NETWORK</Text>
                 <View style={styles.typeSelectorRow}>
                   {(
                     [
                       { key: 'VISA', label: 'Visa' },
                       { key: 'MASTERCARD', label: 'Mastercard' },
-                      { key: 'OTHER', label: 'Standard / Wallet' },
+                      { key: 'OTHER', label: 'Standard' },
                     ] as const
                   ).map((net) => {
                     const active = newNetwork === net.key;
@@ -1715,7 +1715,7 @@ export const WalletScreen = () => {
               >
                 <Check size={18} color="#FFFFFF" strokeWidth={2.5} />
                 <Text style={styles.createBtnText} numberOfLines={1}>
-                  {newBankName.trim() ? `Connect ${newBankName.trim()}` : 'Select or Enter an Account'}
+                  {newBankName.trim() ? 'Save' : 'Select Account'}
                 </Text>
               </TouchableOpacity>
             </View>
