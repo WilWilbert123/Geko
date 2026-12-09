@@ -4,6 +4,7 @@ import {
   TextInput,
   StyleSheet,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ScrollView,
   Text,
@@ -309,6 +310,15 @@ export const AIChatScreen = () => {
   const { isListening, toggleListening, stopListening } = useSpeechToText((transcript) => {
     setInput(transcript);
   });
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+    });
+    return () => showSub.remove();
+  }, []);
 
   const handleSend = (text: string = input) => {
     if (text.trim()) {
