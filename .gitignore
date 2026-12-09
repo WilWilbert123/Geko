@@ -17,3 +17,11 @@ dist/
 
 # macOS
 .DS_Store
+
+# Secrets & release artifacts (never commit)
+*.keystore
+*.jks
+!android/app/debug.keystore
+credentials.json
+*.aab
+*.apk
