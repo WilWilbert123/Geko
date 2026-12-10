@@ -24,20 +24,26 @@ class MainActivity : ReactActivity() {
     super.onCreate(null)
 
     // True edge-to-edge so IntroSplash fills 100% of the screen including bottom navigation bar
-    WindowCompat.setDecorFitsSystemWindows(window, false)
-    window.statusBarColor = Color.TRANSPARENT
-    window.navigationBarColor = Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      window.isNavigationBarContrastEnforced = false
-      window.isStatusBarContrastEnforced = false
-    }
+    try {
+      WindowCompat.setDecorFitsSystemWindows(window, false)
+      window.statusBarColor = Color.TRANSPARENT
+      window.navigationBarColor = Color.TRANSPARENT
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+      }
 
-    // Preserve keyboard resize behavior (adjustResize) while keeping true edge-to-edge when keyboard is hidden
-    val contentView: View = findViewById(android.R.id.content)
-    ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
-      val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-      view.setPadding(0, 0, 0, imeBottom)
-      insets
+      // Preserve keyboard resize behavior (adjustResize) while keeping true edge-to-edge when keyboard is hidden
+      val contentView: View? = findViewById(android.R.id.content)
+      if (contentView != null) {
+        ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
+          val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+          view.setPadding(0, 0, 0, imeBottom)
+          insets
+        }
+      }
+    } catch (_: Throwable) {
+      // Fallback safely on OEM ROMs (e.g., Huawei EMUI) that restrict window inset APIs
     }
   }
 
